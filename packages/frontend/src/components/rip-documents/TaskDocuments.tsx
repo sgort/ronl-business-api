@@ -37,6 +37,8 @@ import './rip-documents.css';
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
 export interface TaskDocumentsState {
+  /** The first read of the documents is still running: what the task asks is not known yet. */
+  loading: boolean;
   /** Footer text of what is still needed; null when complete (or nothing is asked). */
   blockedText: string | null;
   variables: Record<string, unknown>;
@@ -85,6 +87,7 @@ export default function TaskDocuments({ task, formData, serverMissing, onState }
 
   const [workspace, setWorkspace] = useState<WorkspaceItem[] | null>(null);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [noWorkspace, setNoWorkspace] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [figures, setFigures] = useState<Record<string, Record<string, string>>>({});
@@ -108,6 +111,7 @@ export default function TaskDocuments({ task, formData, serverMissing, onState }
       .catch((err: unknown) => {
         if (!alive) return;
         const body = (err as { response?: { data?: unknown } })?.response?.data;
+        setNoWorkspace((body as { code?: unknown } | undefined)?.code === 'NO_PROJECT_WORKSPACE');
         setWorkspaceError(
           documentErrorText(body, 'De eDOCS-projectmap kon niet worden geopend.', problemMessage)
         );
@@ -166,14 +170,15 @@ export default function TaskDocuments({ task, formData, serverMissing, onState }
     [docs, linked, figures, formData, check, krediet, choice, reason]
   );
 
-  const blockedText = loading && !data ? 'documenten laden' : state.missing.join(' · ') || null;
+  const firstLoad = loading && !data;
+  const blockedText = asks ? state.missing.join(' · ') || null : null;
   useEffect(() => {
-    onState({ blockedText: asks || loading ? blockedText : null, variables: state.variables });
+    onState({ loading: firstLoad, blockedText, variables: state.variables });
     // onState is the parent's setter; leaving it out keeps this from looping.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blockedText, state.variables, asks, loading]);
+  }, [firstLoad, blockedText, state.variables]);
 
-  if (loading && !data) return <p className="v2-taken-state">Documenten laden…</p>;
+  if (firstLoad) return <p className="v2-taken-state">Documenten laden…</p>;
   if (error) {
     return (
       <p className="v2-taken-state" role="alert">
@@ -227,6 +232,9 @@ export default function TaskDocuments({ task, formData, serverMissing, onState }
   };
 
   const toWorkspace = data?.uploadTarget === 'workspace';
+  // A project without a projectmap has nothing to pick from, but an upload
+  // still reaches eDOCS on its own: eDOCS must not hold the task.
+  const canUpload = !workspaceError || (noWorkspace && !toWorkspace);
 
   return (
     <section className="ripdoc-task" aria-labelledby={`ripdoc-h-${task.id}`}>
@@ -319,7 +327,7 @@ export default function TaskDocuments({ task, formData, serverMissing, onState }
               </fieldset>
             )}
 
-            {!d.map && !workspaceError && (
+            {!d.map && canUpload && (
               <div className="ripdoc-up">
                 <label className="ripdoc-btn ripdoc-file">
                   {toWorkspace

@@ -303,6 +303,41 @@ describe('TaskCompletion — a B document', () => {
     ).toBeInTheDocument();
   });
 
+  describe('a project without a projectmap', () => {
+    const noWorkspace = () =>
+      api.rip.workspace.mockRejectedValue({
+        response: {
+          data: {
+            status: 409,
+            title: 'Conflict',
+            code: 'NO_PROJECT_WORKSPACE',
+            detail: 'Dit project heeft nog geen eDOCS-projectmap.',
+          },
+        },
+      });
+
+    it('still takes an upload, which goes to eDOCS on its own', async () => {
+      serve([doc()]);
+      noWorkspace();
+      const user = userEvent.setup();
+      renderTask();
+      await screen.findByText('Dit project heeft nog geen eDOCS-projectmap.');
+      await user.upload(
+        screen.getByLabelText('Bestand uploaden naar eDOCS…'),
+        new File(['pptx'], 'PSU.pptx')
+      );
+      await waitFor(() => expect(api.rip.uploadDocument).toHaveBeenCalled());
+    });
+
+    it('offers no upload when uploads go straight into the projectmap', async () => {
+      serve([doc()], { uploadTarget: 'workspace' });
+      noWorkspace();
+      renderTask();
+      await screen.findByText('Dit project heeft nog geen eDOCS-projectmap.');
+      expect(screen.queryByLabelText(/Bestand uploaden/)).not.toBeInTheDocument();
+    });
+  });
+
   it('shows the server’s list after a 422', async () => {
     serve([
       doc({
@@ -594,10 +629,24 @@ describe('TaskCompletion — tasks without linked documents', () => {
     mockUseInstanceDocuments.mockReturnValue({ data: null, loading: true, error: false, reload });
     const { rerender } = renderTask();
     expect(screen.getByText('Documenten laden…')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Taak voltooien' })).toBeDisabled();
+    // Not there at all: a form-js form has its own submit button, and a submit
+    // refused while the documents load is lost without a trace (#508).
+    expect(screen.queryByRole('button', { name: 'Taak voltooien' })).not.toBeInTheDocument();
 
     mockUseInstanceDocuments.mockReturnValue({ data: null, loading: false, error: true, reload });
     rerender(<TaskCompletion task={TASK} variables={{}} onCompleted={vi.fn()} onError={vi.fn()} />);
     expect(screen.getByRole('alert')).toHaveTextContent('konden niet worden geladen');
+    expect(screen.getByRole('button', { name: 'Taak voltooien' })).toBeEnabled();
+  });
+
+  it('keeps the form while the documents are read again', async () => {
+    serve([doc()]);
+    const { rerender } = renderTask();
+    const { data } = mockUseInstanceDocuments.mock.results[0].value as { data: unknown };
+    mockUseInstanceDocuments.mockReturnValue({ data, loading: true, error: false, reload });
+    rerender(<TaskCompletion task={TASK} variables={{}} onCompleted={vi.fn()} onError={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Taak voltooien' })).toBeInTheDocument();
+    // Let the projectmap list settle inside the test.
+    await screen.findByRole('radio', { name: /25008/ });
   });
 });
