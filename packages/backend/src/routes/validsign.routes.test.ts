@@ -62,10 +62,13 @@ jest.mock('@services/operaton.service', () => ({
     getTask: jest.fn(),
     getTaskSignatureSpec: jest.fn(),
     getTaskVariables: jest.fn(),
+    getTaskCandidates: jest.fn(),
     getHistoricTaskVariables: jest.fn(),
     setProcessVariables: jest.fn(),
   },
 }));
+
+jest.mock('@middleware/audit.middleware', () => ({ auditLog: jest.fn() }));
 
 jest.mock('@services/validsign.service', () => ({
   validsignService: {
@@ -115,6 +118,7 @@ import { config } from '@utils/config';
 const mockGetTask = operatonService.getTask as jest.Mock;
 const mockGetTaskSignatureSpec = operatonService.getTaskSignatureSpec as jest.Mock;
 const mockGetTaskVariables = operatonService.getTaskVariables as jest.Mock;
+const mockGetTaskCandidates = operatonService.getTaskCandidates as jest.Mock;
 const mockGetHistoricTaskVariables = operatonService.getHistoricTaskVariables as jest.Mock;
 const mockSetProcessVariables = operatonService.setProcessVariables as jest.Mock;
 
@@ -208,6 +212,8 @@ beforeEach(async () => {
   });
   // Default: the task's instance belongs to the caller's tenant (#227).
   mockGetTaskVariables.mockResolvedValue({ municipality: 'flevoland' });
+  // Default: the caller is named as a candidate for the task.
+  mockGetTaskCandidates.mockResolvedValue({ groups: [], users: ['u1'] });
   // Every test starts with a fresh callback-limiter budget: without this,
   // the test below that deliberately exhausts it would leave every later
   // test in this file that hits /callback observing a stale 429, making
@@ -1413,6 +1419,19 @@ describe('POST /v1/validsign/task/:taskId/package, further cases', () => {
     expect(res.status).toBe(401);
     expect(res.body.code).toBe('UNAUTHORIZED');
     expect(mockValidsign.createPackage).not.toHaveBeenCalled();
+  });
+
+  it('403s NOT_CANDIDATE for someone the task does not name, and sends and writes nothing', async () => {
+    specStubs();
+    mockGetTaskCandidates.mockResolvedValue({ groups: ['rip-projectleider'], users: [] });
+
+    const res = await request(app).post('/v1/validsign/task/task-1/package').set(authHeader);
+
+    expect(res.status).toBe(403);
+    expectToMatchOperation(res, 'post', '/validsign/task/{taskId}/package');
+    expect(res.body.code).toBe('NOT_CANDIDATE');
+    expect(mockValidsign.createPackage).not.toHaveBeenCalled();
+    expect(operatonService.setProcessVariables).not.toHaveBeenCalled();
   });
 
   it('falls back to the signer as sender when no sender email is configured', async () => {

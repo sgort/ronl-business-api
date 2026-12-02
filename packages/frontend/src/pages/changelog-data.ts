@@ -112,6 +112,45 @@ export const changelog: Changelog = {
   versions: [
     {
       format: 'commits',
+      version: '2026.12.0',
+      status: 'Released',
+      date: '2 dec 2026',
+      scope: ['frontend', 'backend'],
+      commits: [
+        {
+          sha: 'b086cff',
+          author: 'Steven Gort',
+          type: 'test',
+          subject: 'The no-access e2e spec knows the Woo card offers the Flevoland account',
+          details: [
+            'Since #490 the Woo-dashboard has an Entra ID role (IOU_WOO), so its card on the landing page offers the Flevoland account. The no-access spec still expected no such button and stopped there, before it reached the dialog it is about. The expectation is gone, and the spec that checks which boards offer the Flevoland account now includes Woo.',
+          ],
+        },
+        {
+          sha: '8beba0a',
+          author: 'Steven Gort',
+          type: 'fix',
+          subject: "A RIP task's form appears once its documents are read (#518)",
+          details: [
+            "A task's form appeared while its documents were still loading. A submit in that window was refused, and the notice was gone as soon as the documents arrived, so the click was lost without a trace. The form now appears after the first read of the documents, on the Infra-board and in the caseworker inbox. It stays while they are read again, and it also appears when they cannot be read.",
+            'A project without a projectmap can still upload the document a task asks for. The backend took that upload already; the block hid the button, so the task could not be completed.',
+            'The R2.1 e2e journey links the PSU-presentatie that Uitvoeren PSU requires. Closes #508.',
+          ],
+        },
+        {
+          sha: '69b8214',
+          author: 'Steven Gort',
+          type: 'fix',
+          subject: "Only a task's candidates may claim, complete or sign it (#517)",
+          details: [
+            'Claiming a task, completing it and requesting a signature on it now ask the engine whom the running task names, and refuse anyone else with 403 NOT_CANDIDATE. The task list already filtered on this; the routes that act on a task follow it now.',
+            'Admitted are a member of a candidate group, a person named as candidate, and the assignee. A claimed task stays open to the rest of its group, because a claim cannot be released. A task that names nobody is refused, and when the candidates cannot be read, nothing is done. The organisation is checked first, as before, and a refusal is audited. The OpenAPI description names the refusal on all three operations.',
+          ],
+        },
+      ],
+    },
+    {
+      format: 'commits',
       version: '2026.11.7',
       status: 'Released',
       date: '28 nov 2026',

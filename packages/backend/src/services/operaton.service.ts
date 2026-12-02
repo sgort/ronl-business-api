@@ -1642,6 +1642,30 @@ export class OperatonService {
   }
 
   /**
+   * The groups and people a task names as candidates, as the engine resolved
+   * them from the model. Throws when they cannot be read: an empty answer would
+   * mean the task names nobody.
+   */
+  async getTaskCandidates(taskId: string): Promise<{ groups: string[]; users: string[] }> {
+    try {
+      const response = await this.client.get(`/task/${engineSegment(taskId)}/identity-links`);
+      const links = (
+        response.data as Array<{ userId: string | null; groupId: string | null; type: string }>
+      ).filter((link) => link.type === 'candidate');
+      return {
+        groups: links.flatMap((link) => (link.groupId ? [link.groupId] : [])),
+        users: links.flatMap((link) => (link.userId ? [link.userId] : [])),
+      };
+    } catch (error) {
+      logger.error('Failed to get task candidates', {
+        taskId,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      throw error;
+    }
+  }
+
+  /**
    * Get all process variables for a task, resolved via the task's processInstanceId.
    */
   async getTaskVariables(

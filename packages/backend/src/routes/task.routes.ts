@@ -12,6 +12,7 @@ import { auditLog } from '@middleware/audit.middleware';
 import { OperatonVariable, Task } from '@ronl/shared';
 import { toOperatonVariable } from '@utils/operaton-variables';
 import { denyTenant, reservedVariablesIn, tenantAllows } from '@auth/tenant-access';
+import { refuseNonCandidate } from '@auth/task-access';
 
 const router = express.Router();
 const logger = createLogger('task-routes');
@@ -254,7 +255,7 @@ router.get('/:id/form-schema', async (req, res) => {
 
 /**
  * POST /v1/task/:id/claim
- * Claim a task for the authenticated caseworker.
+ * Claim a task for the caller, who must be one of the people it names.
  */
 router.post('/:id/claim', async (req, res) => {
   if (!req.user) {
@@ -274,6 +275,8 @@ router.post('/:id/claim', async (req, res) => {
     if (!tenantAllows(req.user, taskTenant)) {
       return denyTenant(req, res, { taskId: id, taskTenant });
     }
+
+    if (await refuseNonCandidate(req, res, req.user, task, 'task.claim')) return;
 
     await operatonService.claimTask(id, req.user.userId);
 
@@ -295,7 +298,8 @@ router.post('/:id/claim', async (req, res) => {
 
 /**
  * POST /v1/task/:id/complete
- * Complete a task with the caseworker's submitted variables.
+ * Complete a task with the submitted variables. The caller must be one of the
+ * people the task names, also when a colleague has claimed it.
  */
 router.post('/:id/complete', async (req, res) => {
   if (!req.user) {
@@ -316,6 +320,8 @@ router.post('/:id/complete', async (req, res) => {
     if (!tenantAllows(req.user, taskTenant)) {
       return denyTenant(req, res, { taskId: id, taskTenant });
     }
+
+    if (await refuseNonCandidate(req, res, req.user, task, 'task.complete')) return;
 
     // The tenant label and the applicant are set at start and must not be
     // rewritten by a completion (#218): Operaton would store them on the
