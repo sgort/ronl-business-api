@@ -15,8 +15,6 @@ test('a board the role does not open shows the no-access dialog on the landing p
 
   await page.goto('/');
   const wooCard = page.locator('article', { hasText: 'Woo-dashboard' });
-  // Woo has no Entra ID role yet, so its card offers no Flevoland-account button.
-  await expect(wooCard.getByRole('button', { name: /Flevoland-account/ })).toHaveCount(0);
   await wooCard.getByRole('button', { name: 'Openen', exact: true }).click();
 
   // A caseworker, who lacks woo-coordinatie, instead of the hinted Woo test user.
@@ -37,7 +35,7 @@ test('a board the role does not open shows the no-access dialog on the landing p
 test('the boards with an Entra role offer the Flevoland account', async ({ page }) => {
   await page.goto('/');
 
-  for (const title of ['Caseworker', 'PA-Cockpit', 'Infra-board']) {
+  for (const title of ['Caseworker', 'PA-Cockpit', 'Infra-board', 'Woo-dashboard']) {
     await expect(
       page.getByRole('button', { name: `${title} openen met uw Flevoland-account` })
     ).toBeVisible();
