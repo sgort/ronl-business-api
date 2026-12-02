@@ -48,6 +48,7 @@ import rateLimit, { MemoryStore } from 'express-rate-limit';
 import type { OperatonVariable } from '@ronl/shared';
 import { jwtMiddleware } from '@auth/jwt.middleware';
 import { denyTenant, tenantAllows } from '@auth/tenant-access';
+import { refuseNonCandidate } from '@auth/task-access';
 import { tenantMiddleware } from '@middleware/tenant.middleware';
 import { config } from '@utils/config';
 import { formatDutchDateTime } from '@utils/dutch-datetime';
@@ -813,6 +814,8 @@ router.post('/task/:taskId/package', async (req, res) => {
     if (!taskTenantAllowed(req, variables)) {
       return denyTenant(req, res, { taskId, taskTenant: variables['municipality'] });
     }
+    // Signing completes the task, so it asks what completing asks.
+    if (await refuseNonCandidate(req, res, user, task, 'validsign.package')) return;
     const spec = await operatonService.getTaskSignatureSpec(
       task.processInstanceId,
       task.taskDefinitionKey

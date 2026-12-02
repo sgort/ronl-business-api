@@ -2143,8 +2143,10 @@ paths:
       tags: [Task]
       summary: Claim a task for the caller
       description: |
-        Assigns the task to the calling user. Admits the owning organisation
-        only. The body is ignored; the assignee is taken from the token.
+        Assigns the task to the calling user, who must be in one of the task's
+        candidate groups or be named as a candidate. Admits the owning
+        organisation only. The body is ignored; the assignee is taken from the
+        token.
       parameters:
         - $ref: '#/components/parameters/TaskId'
       responses:
@@ -2173,7 +2175,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/TenantMismatch'
+          $ref: '#/components/responses/TaskRefused'
         '500':
           description: '`TASK_CLAIM_FAILED`.'
           $ref: '#/components/responses/Error'
@@ -2185,7 +2187,9 @@ paths:
       summary: Complete a task
       description: |
         Completes the task with the supplied variables, advancing the process.
-        Admits the owning organisation only.
+        Admits the owning organisation only, and within it the task's candidates
+        and its assignee. A claimed task may be completed by a colleague of the
+        same candidate group.
 
         **Three variables are set once at start and can never be written here**:
         `municipality`, `originTenantId` and `applicantId`. A body containing any
@@ -2231,7 +2235,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/TenantMismatch'
+          $ref: '#/components/responses/TaskRefused'
         '422':
           description: |
             `LINKED_DOCUMENT_MISSING`: the task's model declares linked
@@ -4143,7 +4147,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/TenantMismatch'
+          $ref: '#/components/responses/TaskRefused'
         '404':
           description: |
             The task carries no signature template, so there is nothing to sign
@@ -8111,6 +8115,16 @@ components:
 
         Failing closed on a missing label is deliberate (#218). This is NOT
         used for role refusals, which answer `FORBIDDEN`.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+    TaskRefused:
+      description: |
+        The task belongs to another organisation (`TENANT_MISMATCH`, as under
+        TenantMismatch), or the caller is not in its candidate groups, not named
+        as a candidate and not its assignee (`NOT_CANDIDATE`). A task that names
+        nobody is refused to everyone.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
