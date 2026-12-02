@@ -252,6 +252,45 @@ async function fillField(page: Page, field: Field) {
   }
 }
 
+/**
+ * Gives the task the eDOCS document it asks for, when it asks for one: Uitvoeren
+ * PSU cannot be completed without its PSU-presentatie. Call it once the form is
+ * there, because the form appears only after the documents are read; a task
+ * without the block then asks for none (as in models from before
+ * linked-data-explorer#362).
+ *
+ * Picks from the projectmap when that lists a document, so a run adds nothing
+ * to eDOCS. Otherwise it uploads a small text file, which a project without a
+ * projectmap needs. Against a live eDOCS that file stays in its library.
+ */
+async function linkTaskDocument(page: Page, name: string): Promise<void> {
+  const block = page.locator('.ripdoc-task');
+  if ((await block.count()) === 0) return;
+
+  const listed = block.locator('fieldset.ripdoc-ws');
+  const failed = block.locator('.ripdoc-error');
+  await expect(
+    listed.or(failed).first(),
+    `the projectmap for "${name}" neither listed nor failed`
+  ).toBeVisible({ timeout: 30_000 });
+
+  const rows = listed.getByRole('radio');
+  if ((await rows.count()) > 0) {
+    // click, not check: the radio turns on only after the link is stored.
+    await rows.first().click();
+  } else {
+    await block.locator('input[type="file"]').setInputFiles({
+      name: 'e2e-psu-presentatie.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('E2E — automated run, safe to delete'),
+    });
+  }
+  await expect(
+    block.getByText('Alles compleet.'),
+    `the document for "${name}" was not linked`
+  ).toBeVisible({ timeout: 30_000 });
+}
+
 /** Reads the live badge on a Faseladder row, e.g. "40 1 LIVE" -> 1. */
 async function liveCount(page: Page, phase: RegExp, column: 'klaar' | 'gereed'): Promise<number> {
   const row = page.locator('table tr', { hasText: phase }).first();
@@ -711,6 +750,7 @@ test.describe('RIP fase 1 (R2.1)', () => {
           timeout: 20_000,
         });
 
+        await linkTaskDocument(page, name);
         for (const field of spec!.fields) await fillField(page, field);
 
         // Waiting on the "Taak voltooid." message would never work: onCompleted
