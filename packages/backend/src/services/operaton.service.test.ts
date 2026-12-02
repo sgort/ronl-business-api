@@ -852,6 +852,35 @@ describe('getTaskVariables', () => {
   });
 });
 
+describe('getTaskCandidates', () => {
+  it('reads the candidate groups and users, and leaves the assignee and owner out', async () => {
+    mockClient.get.mockResolvedValue({
+      data: [
+        { userId: null, groupId: 'rip-ao', type: 'candidate' },
+        { userId: null, groupId: 'rip-projectleider', type: 'candidate' },
+        { userId: 'u-7', groupId: null, type: 'candidate' },
+        { userId: 'u-8', groupId: null, type: 'assignee' },
+        { userId: 'u-9', groupId: null, type: 'owner' },
+      ],
+    });
+    await expect(svc.getTaskCandidates('t1')).resolves.toEqual({
+      groups: ['rip-ao', 'rip-projectleider'],
+      users: ['u-7'],
+    });
+    expect(mockClient.get).toHaveBeenCalledWith('/task/t1/identity-links');
+  });
+
+  it('answers empty lists for a task that names nobody', async () => {
+    mockClient.get.mockResolvedValue({ data: [] });
+    await expect(svc.getTaskCandidates('t1')).resolves.toEqual({ groups: [], users: [] });
+  });
+
+  it('fails rather than answering empty when the engine cannot say', async () => {
+    mockClient.get.mockRejectedValue(new Error('engine down'));
+    await expect(svc.getTaskCandidates('t1')).rejects.toThrow('engine down');
+  });
+});
+
 describe('completeTask / claimTask', () => {
   it('completeTask posts the request to /complete', async () => {
     mockClient.post.mockResolvedValue({});

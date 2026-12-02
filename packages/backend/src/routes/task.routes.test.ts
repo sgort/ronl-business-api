@@ -40,6 +40,7 @@ jest.mock('@services/operaton.service', () => ({
     getProcessVariables: jest.fn(),
     getAccessVariables: jest.fn(),
     getDeployedTaskForm: jest.fn(),
+    getTaskCandidates: jest.fn(),
     claimTask: jest.fn(),
     completeTask: jest.fn(),
   },
@@ -111,6 +112,8 @@ const ownedVars = { municipality: { value: 'flevoland', type: 'String' } };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // Default: the caller ('manager') is in the task's candidate group.
+  svc.getTaskCandidates.mockResolvedValue({ groups: ['manager'], users: [] });
   // Default: the task's process instance belongs to the caller's tenant.
   svc.getProcessVariables.mockResolvedValue(ownedVars);
   // The access check's own read (see the describe at the end of this file),
@@ -609,6 +612,71 @@ describe('GET /:id/form-schema error mapping', () => {
     const res = await auth(request(app).get('/v1/task/t-1/form-schema'));
     expect(res.status).toBe(404);
     expectToMatchOperation(res, 'get', '/task/{id}/form-schema');
+  });
+});
+
+describe('claim and complete are for the people the task names', () => {
+  const routes = [
+    ['claim', () => svc.claimTask],
+    ['complete', () => svc.completeTask],
+  ] as const;
+
+  it.each(routes)('403 NOT_CANDIDATE on %s for a colleague with another role', async (op, fn) => {
+    svc.getTask.mockResolvedValue(task());
+    svc.getTaskCandidates.mockResolvedValue({ groups: ['rip-projectleider'], users: [] });
+    const res = await auth(request(app).post(`/v1/task/t1/${op}`)).send({ variables: {} });
+    expect(res.status).toBe(403);
+    expectToMatchOperation(res, 'post', `/task/{id}/${op}`);
+    expect(res.body.code).toBe('NOT_CANDIDATE');
+    expect(fn()).not.toHaveBeenCalled();
+    expect(mockAuditLog).toHaveBeenCalledWith(expect.anything(), `task.${op}`, 'failure', {
+      taskId: 't1',
+      reason: 'NOT_CANDIDATE',
+    });
+  });
+
+  it.each(routes)('403 NOT_CANDIDATE on %s for a task that names nobody', async (op, fn) => {
+    svc.getTask.mockResolvedValue(task());
+    svc.getTaskCandidates.mockResolvedValue({ groups: [], users: [] });
+    const res = await auth(request(app).post(`/v1/task/t1/${op}`)).send({ variables: {} });
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('NOT_CANDIDATE');
+    expect(fn()).not.toHaveBeenCalled();
+  });
+
+  it.each(routes)(
+    '500 on %s, and nothing done, when the candidates cannot be read',
+    async (op, fn) => {
+      svc.getTask.mockResolvedValue(task());
+      svc.getTaskCandidates.mockRejectedValue(new Error('engine down'));
+      const res = await auth(request(app).post(`/v1/task/t1/${op}`)).send({ variables: {} });
+      expect(res.status).toBe(500);
+      expect(fn()).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(routes)('checks the organisation before the role on %s', async (op) => {
+    svc.getTask.mockResolvedValue(task());
+    svc.getProcessVariables.mockResolvedValue({
+      municipality: { value: 'utrecht', type: 'String' },
+    });
+    const res = await auth(request(app).post(`/v1/task/t1/${op}`)).send({ variables: {} });
+    expect(res.body.code).toBe('TENANT_MISMATCH');
+    expect(svc.getTaskCandidates).not.toHaveBeenCalled();
+  });
+
+  it('lets a colleague of the same group complete a task someone else claimed', async () => {
+    svc.getTask.mockResolvedValue(task({ assignee: 'u-2' }));
+    svc.completeTask.mockResolvedValue(undefined);
+    const res = await auth(request(app).post('/v1/task/t1/complete')).send({ variables: {} });
+    expect(res.status).toBe(200);
+  });
+
+  it('checks the role before it looks at the documents of the task', async () => {
+    svc.getTask.mockResolvedValue(task());
+    svc.getTaskCandidates.mockResolvedValue({ groups: ['rip-projectleider'], users: [] });
+    await auth(request(app).post('/v1/task/t1/complete')).send({ variables: {} });
+    expect(checkTaskCompletion).not.toHaveBeenCalled();
   });
 });
 
