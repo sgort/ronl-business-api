@@ -257,7 +257,7 @@ November and checked against it, and the UI comments now repeat them.
 | `postcss-selector-parser` 6.0.10 | quadratic flat-selector parsing                                                   | acc 1006253194, main 1010302896                 | accepted, 30 Sep 2026               | Build time only, parsing our own CSS. `@tailwindcss/typography` 0.5.20, the latest, pins exactly 6.0.10, so no update can move it. Dependabot #251 dismissed with the same reason on 17 Nov 2026.                                                          | `@tailwindcss/typography` drops the exact pin                                          |
 | `minimatch` 10.2.6               | globparts amplification (DoS)                                                     | acc 1055948512                                  | accepted, 17 Nov 2026               | Development only: `typescript-eslint` 8 requires `^10.2.2`, and the fix is only in 11.0.1. It matches our own lint configuration's globs. Dependabot #262 dismissed with the same reason.                                                                  | `typescript-eslint` allows minimatch 11                                                |
 | `minimatch` 9.0.3                | globparts amplification (DoS); ReDoS ×2 and globstar backtracking (High)          | acc 1055948513, 964887742, 964887743, 964887744 | accepted until Phase 3, 17 Nov 2026 | Development only, through `@typescript-eslint` 6 in the frontend workspaces; matches our own lint globs. Dependabot #5 (ReDoS, same package) stays open as the reminder.                                                                                   | The typescript-eslint 8 / ESLint 10 move (#363, Phase 3)                               |
-| `playwright-core` 1.64.1         | Brotli decoder out-of-bounds write (CVE-2026-111497; Semgrep GHSA-cust-0000-0034) | acc 1063438103                                  | false positive, 17 Nov 2026         | The npm package carries no Brotli C code: it runs on the host's Node, pinned in `.nvmrc` to 24.22.2, on the 24.22 line whose 24.22.1 release (October 2026) fixes this CVE. Used only by the e2e suite, whose browsers load our own local and ACC sites.   | `.nvmrc` moves to a Node line without the fix, or Playwright starts bundling a runtime |
+| `playwright-core` 1.65.1         | Brotli decoder out-of-bounds write (CVE-2026-111497; Semgrep GHSA-cust-0000-0034) | acc 1063438103                                  | false positive, 17 Nov 2026         | The npm package carries no Brotli C code: it runs on the host's Node, pinned in `.nvmrc` to 24.22.3, on the 24.22 line whose 24.22.1 release (October 2026) fixes this CVE. Used only by the e2e suite, whose browsers load our own local and ACC sites.   | `.nvmrc` moves to a Node line without the fix, or Playwright starts bundling a runtime |
 
 Not in the table, because they are fixed rather than accepted: the seven `hono`
 and `@hono/node-server` findings and the `fast-xml-parser` one, cleared by #469
@@ -372,7 +372,7 @@ returns, for Node, exactly
 NODE|22-lts   NODE|24-lts   NODE|26
 ```
 
-Major-level only. There is no `NODE|24.22.2`, no digest, and no setting that
+Major-level only. There is no `NODE|24.22.3`, no digest, and no setting that
 takes one. **So the answer to "pin exactly" is that it cannot be done, and this
 paragraph is the record of why** — the resolution linked-data-explorer#119 asks
 for when the platform will not cooperate.
@@ -465,7 +465,7 @@ npm enforces the key from 11.10.0 (npm/cli changelog, 11.10.0, 11 February
 2026). Older npm reads it and ignores it without a warning. Until the move to
 Node 24 this repository ran Node 22.23.4, which bundles npm 10.9.9, so on a
 workstation the setting did nothing. The repository moved to Node 24 then:
-`.nvmrc` names 24.22.2 (npm 11.19.1), and `engines` requires
+`.nvmrc` names 24.22.3 (npm 11.19.1), and `engines` requires
 `"node": ">=24.22.1"` and `"npm": ">=11.10.0"`.
 
 Where it applies now:
@@ -481,7 +481,11 @@ Where it applies now:
   stricter-cutoff branch applies only to a `before=` key, and the retry needs
   the `--before` flag Renovate does not pass (`npm.ts` L333). Security updates
   pass no minimum release age to npm, by design (Renovate docs,
-  `minimumReleaseAgePackageManager`).
+  `minimumReleaseAgePackageManager`). npm still applies `.npmrc` to them, so a
+  fix younger than 14 days fails with `ETARGET` and Renovate does not retry;
+  update that lockfile by hand with
+  `npm install <package>@<version> --min-release-age=0` and say why in the pull
+  request (checked 8 December 2026, sgort/linked-data-explorer#373).
 - **Which npm Renovate runs.** The hosted app installs npm per job. It takes
   the constraint from `constraints.npm`, then `packageManager`, then the
   lockfile version, then `engines.npm` (`npm.ts` L122-131 with

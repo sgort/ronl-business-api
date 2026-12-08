@@ -22,9 +22,11 @@ name: Semgrep
 # request cannot skip the scan by targeting an unwatched base or by touching
 # nothing watched. push stays filtered to the two branches that deploy.
 #
-# `scan` is NOT a required check on the day this lands, unlike in the two
-# repositories upstream of it. Both rulesets here -- "acc supply-chain gate" and
-# "main promotion gate" -- require `audit` and nothing else. That is deliberate:
+# `scan` was NOT a required check on the day this landed, unlike in the two
+# repositories upstream of it: both rulesets here -- "acc supply-chain gate" and
+# "main promotion gate" -- then required `audit` and nothing else. It has since
+# been promoted, and both require `scan`; SECURITY-PIPELINE.md lists what each
+# ruleset requires now. Not requiring it at first was deliberate:
 # the baseline has never been scanned in CI, and requiring a check before
 # knowing what it reports is how a gate ends up bypassed in its first week.
 # Promotion is a ruleset change, reversible without touching this file, which is
