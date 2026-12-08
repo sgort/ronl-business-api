@@ -19,6 +19,8 @@ on:
     paths:
       - '.github/workflows/dependency-audit.yml'
       - 'scripts/audit-tree.mjs'
+      - 'scripts/audit-tree.test.mjs'
+      - 'audit-accepted.json'
       - 'scripts/cooldown-proof.mjs'
       - 'scripts/cooldown-proof.test.mjs'
 
@@ -83,6 +85,12 @@ jobs:
           if [ "$rc" -gt 2 ]; then rc=2; fi
           echo "status=$rc" >> "$GITHUB_OUTPUT"
           echo "Cooldown proof exit status: $rc"
+
+      - name: Test the audit script
+        # Before the loop below checks out acc and main: the tests and this
+        # branch's audit-accepted.json exist only in the triggering tree. A
+        # failure here fails the job before any branch is audited.
+        run: node scripts/audit-tree.test.mjs
 
       - name: Audit acc and main
         id: audit
