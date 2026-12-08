@@ -37,7 +37,8 @@ jobs:
     permissions:
       contents: read
       # To open the quarter's review issue. Writing includes reading, which
-      # the security-exception search needs (spec §4.7).
+      # the security-exception search needs (§4.7 of linked-data-explorer's
+      # docs/superpowers/specs/2026-11-27-dependency-register-gate-design.md).
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -50,6 +50,10 @@ two minutes and tells you whether anything moved overnight.
   and both App Services move to `NODE|24-lts` (ACC before that change merges,
   PROD before its promotion). See
   `docs/superpowers/specs/2026-11-27-npm-cooldown-node-24-design.md`.
+  _Note, 8 December 2026:_ done. #501 moved `acc` to Node 24 and the promotion
+  #510 moved `main` on 28 November 2026; both App Services run `NODE|24-lts`
+  (read from Azure on 8 December 2026). `.nvmrc` names the current patch,
+  which Renovate keeps up to date.
 - **Two of the four deploy targets do not exist in production yet — and both
   are in scope (D2).** Public site and PA demo have no production Static Web
   App, no deploy token secret and no DNS. `plato.open-regels.nl` currently

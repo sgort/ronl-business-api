@@ -75,10 +75,11 @@ jobs:
           # input to the Docker image ghcr.io/zizmorcore/zizmor, and the
           # "github actions" group normally moves it in the same pull request
           # as the zizmor-action bump it depends on -- the action runs only
-          # versions it ships a pip lock file for, and 1.32.0 needs v0.8.1's. The
-          # two clear the cooldown separately, so a group branch can hold the
-          # image update alone for a while; audit fails until the action joins
-          # it. See SECURITY-PIPELINE.md.
+          # versions it ships a pip lock file for, so a newer image needs the
+          # action release that ships its lock file. The two clear the
+          # cooldown separately, so a group branch can hold the image update
+          # alone for a while; audit fails until the action joins it. See
+          # SECURITY-PIPELINE.md.
           version: '1.29.0'
           # advanced-security uploads SARIF, which needs security-events:
           # write. This job is contents: read only, so it must be false.
@@ -358,6 +359,7 @@ jobs:
   # register gate" in SECURITY-PIPELINE.md, and the design in
   # linked-data-explorer's
   # docs/superpowers/specs/2026-11-27-dependency-register-gate-design.md.
+  # That design is not copied here; "spec §" in this job means its sections.
   lockfile-review:
     name: lockfile-review
     if: github.event_name == 'pull_request'
@@ -407,6 +409,11 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          # Only a lockfile change runs the gate. A pull request that edits
+          # dependency-register.json alone gets the structural check above,
+          # not the evidence check: an entry is judged when its dependency is
+          # new, which always moves the lockfile. On purpose; see "New
+          # dependencies: the register gate" in SECURITY-PIPELINE.md.
           if git diff --quiet "$BASE_SHA" HEAD -- package-lock.json; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "package-lock.json is unchanged by this pull request." >> "$GITHUB_STEP_SUMMARY"

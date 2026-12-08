@@ -212,6 +212,15 @@ the rulesets require no approvals, so a pull request can weaken the gate by
 editing it; and a lockfile entry hand-marked `"inBundle": true` skips the
 origin, integrity and cooldown checks. Both show in the diff.
 
+The evidence check runs only when `package-lock.json` changes. A pull request
+that edits `dependency-register.json` alone gets the structural check
+(`--check-register`: every entry is well-formed), not the comparison with the
+npm registry, the GitHub API and the lockfile. This is intended: the gate
+judges an entry when its dependency is new to a manifest, and that pull request
+always moves the lockfile. An entry rewritten later, for a dependency already
+there, rests on the reviewer reading the diff, and the quarterly review measures
+every direct dependency against the criteria again.
+
 ## Upstream certificates, daily
 
 An upstream this API depends on but does not host can break without a commit
@@ -385,22 +394,22 @@ workflows and this document's `node-version` section describes. It was live in
 the other repository too: linked-data-explorer#80 bumped `.nvmrc` from 22 to 24
 and was held open because merging it alone would have built on 24 and run on 22.
 
-**Where things stand, 27 November 2026.** `.nvmrc` names 24.22.2, so that npm
-enforces the `.npmrc` cooldown (see "The package-manager cooldown" below).
+**Where things stand, 8 December 2026.** Both tiers build on Node 24 and run on
+`NODE|24-lts` (read with `az webapp config show --query linuxFxVersion` on
+8 December 2026). `.nvmrc` names Node 24 so that npm enforces the `.npmrc`
+cooldown (see "The package-manager cooldown" below); Renovate keeps its patch
+level current.
 
-- **ACC** is switched to `NODE|24-lts` right before the pull request that bumps
-  `.nvmrc` merges into `acc`. From that merge on, ACC builds on 24 and runs on 24.
-- **PROD** stays on `NODE|22-lts` and keeps running the Node-22-built code from
-  `main`, which is consistent. It is switched to `NODE|24-lts` right before the
-  ACC→PROD promotion pull request is opened.
-
-That leaves a short window on each tier, between its switch and the merge (ACC)
-or the promotion (PROD), in which a deploy can put code built on 22 on a host
-running 24. **Accepted:** the production backend tree has no native addon, so
+The move took the order below. ACC was switched to `NODE|24-lts` before
+#501 bumped `.nvmrc` from 22 to 24 in `acc` (28 November 2026); PROD kept
+running the Node-22-built code from `main` on `NODE|22-lts` until it was
+switched ahead of the promotion #510 (28 November 2026), which brought the
+Node 24 build to `main`. Each tier had a short window between its switch and
+that merge in which a deploy could put code built on 22 on a host running 24.
+That was **accepted**: the production backend tree has no native addon, so
 nothing is compiled against Node 22's ABI, and linked-data-explorer moved in the
 same order. The dangerous direction — built on 24, running on 22 — cannot happen
-in this order. The window is kept short by switching each tier immediately
-before its merge.
+in this order.
 
 **The ordering is therefore part of the pin.** A Node major bump changes two
 things in two places, and on each tier the App Service must move first:
