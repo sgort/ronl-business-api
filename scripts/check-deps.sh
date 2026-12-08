@@ -88,7 +88,7 @@ if ! node -e '
   process.exit(major > 11 || (major === 11 && minor >= 10) ? 0 : 1);
 ' "$NPM_VERSION"; then
   NPM_TOO_OLD=true
-  echo -e "${RED}✗ npm $NPM_VERSION ignores the min-release-age cooldown in .npmrc; it needs 11.10 or newer. Run: nvm use   (.nvmrc → Node 24.22.2, npm 11.19)${NC}"
+  echo -e "${RED}✗ npm $NPM_VERSION ignores the min-release-age cooldown in .npmrc; it needs 11.10 or newer. Run: nvm use   (.nvmrc → Node $(tr -d '[:space:]' < .nvmrc))${NC}"
   echo ""
 fi
 
