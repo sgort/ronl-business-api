@@ -16,6 +16,7 @@ import {
   type TaskDocumentSpec,
 } from '../../rip-swimlane/document-spec';
 import { linkedDocVariable } from '../../rip-swimlane/linked-docs';
+import { mayWorkTask } from '@auth/may-work-task';
 import {
   buildInstanceDocuments,
   buildKredietChecks,
@@ -285,18 +286,28 @@ async function openTaskFor(
       `Dit proces kent geen gekoppeld document '${slug}'.`
     );
   }
-  const open = new Set(
-    (await operatonService.getOpenTasksOfInstance(instanceId)).map((t) => t.taskDefinitionKey)
-  );
-  const spec = specs.find((s) => open.has(s.taskKey));
-  if (!spec) {
+  const openTasks = await operatonService.getOpenTasksOfInstance(instanceId);
+  const spec = specs.find((s) => openTasks.some((t) => t.taskDefinitionKey === s.taskKey));
+  const openTask = spec && openTasks.find((t) => t.taskDefinitionKey === spec.taskKey);
+  if (!spec || !openTask) {
     throw new RipDocumentError(
       409,
       'DOCUMENT_TASK_NOT_OPEN',
       'De taak die dit document oplevert staat nu niet open.'
     );
   }
-  if (!spec.candidateGroups.some((g) => caller.roles.includes(g))) {
+  // Who may link is who may complete (#498): a member of the task's candidate
+  // groups, or the person it is assigned to.
+  if (
+    !mayWorkTask(
+      caller,
+      { assignee: openTask.assignee ?? undefined },
+      {
+        groups: spec.candidateGroups,
+        users: [],
+      }
+    )
+  ) {
     throw new RipDocumentError(403, 'NOT_CANDIDATE', 'U mag deze taak niet uitvoeren.');
   }
   const ref = spec.linked.find((l) => l.slug === slug);

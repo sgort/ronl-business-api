@@ -35,6 +35,7 @@ import {
   applyServiceFallback,
   edocsAccess,
   requireEdocsPrincipal,
+  ripEdocsAccess,
   sendEdocsError,
 } from './edocs.access';
 
@@ -154,6 +155,54 @@ describe('edocsAccess', () => {
     expect(
       JSON.stringify(mockLogger.warn.mock.calls) + JSON.stringify(mockLogger.info.mock.calls)
     ).not.toContain('kc-a');
+  });
+});
+
+describe('ripEdocsAccess (the Infra-board document routes, #498)', () => {
+  it.each([['rip-projectleider'], ['rip-ontwerper'], ['infra-projectteam'], ['infra-medewerker']])(
+    'a person with only %s acts as themselves',
+    async (role) => {
+      mockGetIdToken.mockResolvedValue('id-a');
+      const req = person([role]);
+      const next = jest.fn();
+      await ripEdocsAccess(req, res(), next);
+      expect(next).toHaveBeenCalledWith();
+      expect(mockGetIdToken).toHaveBeenCalledWith('sub-a', 'kc-a');
+      expect(req.edocsActingAs).toBe('user');
+    }
+  );
+
+  it('still accepts caseworker and admin', async () => {
+    mockGetIdToken.mockResolvedValue('id-a');
+    for (const role of ['caseworker', 'admin']) {
+      const next = jest.fn();
+      await ripEdocsAccess(person([role]), res(), next);
+      expect(next).toHaveBeenCalledWith();
+    }
+  });
+
+  it('a person with neither gets 403 FORBIDDEN without a token lookup', async () => {
+    const r = res();
+    await ripEdocsAccess(person(['citizen', 'riparian']), r, jest.fn());
+    expect(r.statusCode).toBe(403);
+    expect(r.body).toMatchObject({ code: 'FORBIDDEN' });
+    expect(mockGetIdToken).not.toHaveBeenCalled();
+  });
+
+  it('treats machine clients exactly as edocsAccess does', async () => {
+    const listed = machine('operaton-mcp-client');
+    await ripEdocsAccess(listed, res(), jest.fn());
+    expect(listed.edocsActingAs).toBe('service');
+    const r = res();
+    await ripEdocsAccess(machine('some-other-client'), r, jest.fn());
+    expect(r.body).toMatchObject({ code: 'EDOCS_CLIENT_NOT_ALLOWED' });
+  });
+
+  it('does not widen edocsAccess: /v1/edocs stays caseworker or admin', async () => {
+    const r = res();
+    await edocsAccess(person(['rip-projectleider']), r, jest.fn());
+    expect(r.statusCode).toBe(403);
+    expect(r.body).toMatchObject({ code: 'FORBIDDEN' });
   });
 });
 

@@ -1,5 +1,5 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { jwtMiddleware } from '@auth/jwt.middleware';
 import { tenantMiddleware } from '@middleware/tenant.middleware';
 import { denyTenant, tenantAllows } from '@auth/tenant-access';
@@ -18,7 +18,7 @@ import { sendProblem } from '@utils/problem';
 import { RIP_PHASE_KEYS } from '@ronl/shared';
 import {
   applyServiceFallback,
-  edocsAccess,
+  ripEdocsAccess,
   edocsOf,
   requireEdocsPrincipal,
   sendEdocsError,
@@ -314,6 +314,13 @@ router.get('/phases/counts', async (req, res) => {
 });
 
 /**
+ * The documents list's eDOCS access: none at all with `?edocs=false`,
+ * otherwise ripEdocsAccess.
+ */
+const documentsListAccess = (req: Request, res: Response, next: NextFunction) =>
+  req.query.edocs === 'false' ? next() : ripEdocsAccess(req, res, next);
+
+/**
  * GET /v1/rip/instances/:instanceId/documents
  * Fetch an instance's document templates + current process variables, and
  * every document its model declares -- generated (A) and linked (B / B+) --
@@ -326,9 +333,11 @@ router.get('/phases/counts', async (req, res) => {
  * version of each linked document. Without one the list still answers, with
  * the versions left empty: the panel matters more than the version number.
  * `?edocs=false` skips eDOCS altogether -- for a list of many instances (the
- * Beheer WIP table), which needs statuses, not versions.
+ * Beheer WIP table), which needs statuses, not versions. It skips the eDOCS
+ * access check with it: no role is asked for and no Entra token is looked up,
+ * one lookup per instance being the cost the WIP table cannot afford (#498).
  */
-router.get('/instances/:instanceId/documents', edocsAccess, async (req, res) => {
+router.get('/instances/:instanceId/documents', documentsListAccess, async (req, res) => {
   if (!req.user) {
     return sendProblem(res, req, {
       status: 401,
@@ -419,7 +428,7 @@ const SLUG = /^[a-z0-9][a-z0-9-]*$/;
  */
 router.get(
   '/instances/:instanceId/workspace',
-  edocsAccess,
+  ripEdocsAccess,
   requireEdocsPrincipal,
   async (req: Request, res: Response) => {
     const folderId = typeof req.query.folderId === 'string' ? req.query.folderId : undefined;
@@ -445,7 +454,7 @@ router.get(
  */
 router.post(
   '/instances/:instanceId/documents/:slug/link',
-  edocsAccess,
+  ripEdocsAccess,
   requireEdocsPrincipal,
   async (req: Request, res: Response) => {
     const { instanceId, slug } = req.params;
@@ -493,7 +502,7 @@ router.post(
 router.post(
   '/instances/:instanceId/documents/:slug/upload',
   express.json({ limit: Math.ceil((config.edocs.linkedUploadMaxBytes * 4) / 3) + 64 * 1024 }),
-  edocsAccess,
+  ripEdocsAccess,
   requireEdocsPrincipal,
   async (req: Request, res: Response) => {
     const { instanceId, slug } = req.params;

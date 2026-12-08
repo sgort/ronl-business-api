@@ -56,6 +56,10 @@ jest.mock('@services/operaton.service', () => ({
   },
 }));
 jest.mock('@middleware/audit.middleware', () => ({ auditLog: jest.fn() }));
+jest.mock('@services/edocs.service', () => ({ edocsService: { serviceAccount: true } }));
+jest.mock('@services/rip-documents/rip-documents.service', () => ({
+  checkTaskCompletion: jest.fn().mockResolvedValue({ missing: [], variables: {} }),
+}));
 jest.mock('@utils/config', () => ({
   config: {
     operaton: {
@@ -76,6 +80,7 @@ import { versionMiddleware } from '@middleware/version.middleware';
 import { expectToMatchOperation } from '../openapi/testing/conformance';
 import m2mRouter, { M2M_ALLOWED_OPERATIONS } from './m2m.routes';
 import { operatonService } from '@services/operaton.service';
+import { checkTaskCompletion } from '@services/rip-documents/rip-documents.service';
 
 const svc = operatonService as unknown as Record<string, jest.Mock>;
 
@@ -116,7 +121,19 @@ const instance = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  // A task with nothing missing, unless a test says otherwise (#498).
+  (checkTaskCompletion as jest.Mock).mockResolvedValue({ missing: [], variables: {} });
+  // Completion reads the task for that gate; a test that makes getTask
+  // reject (the non-Error table below) must not leak into later ones.
+  (operatonService.getTask as jest.Mock).mockResolvedValue({
+    id: 't',
+    processDefinitionId: 'p:1:x',
+    processInstanceId: 'pi',
+    taskDefinitionKey: 'T',
+  });
+});
 
 describe('auth gate', () => {
   it('401 without a token', async () => {
@@ -460,6 +477,65 @@ describe('task endpoints', () => {
     const res = await auth(request(app).post('/v1/m2m/task/t1/complete')).send({ variables: {} });
     expect(res.status).toBe(500);
     expectToMatchOperation(res, 'post', '/m2m/task/{id}/complete');
+  });
+});
+
+describe('POST /task/:id/complete: the document gate (#498)', () => {
+  const gate = checkTaskCompletion as jest.Mock;
+  const task = {
+    id: 't1',
+    processDefinitionId: 'rip-r24:1:abc',
+    processInstanceId: 'pi-1',
+    taskDefinitionKey: 'Task_InvullenILS',
+  };
+
+  beforeEach(() => {
+    svc.getTask.mockResolvedValue(task);
+    svc.completeTask.mockResolvedValue(undefined);
+  });
+
+  it('checks the task as the service account, with the variables it will store', async () => {
+    await auth(request(app).post('/v1/m2m/task/t1/complete')).send({
+      variables: { ok: true },
+    });
+    expect(svc.getTask).toHaveBeenCalledWith('t1');
+    expect(gate).toHaveBeenCalledWith(task, { ok: true }, { serviceAccount: true });
+  });
+
+  it('drops link variables: only the link and upload routes write them', async () => {
+    await auth(request(app).post('/v1/m2m/task/t1/complete')).send({
+      variables: { linkedDoc_x: '{"documentId":"1"}', linkedDocNumber_x: '1', ok: true },
+    });
+    expect(gate).toHaveBeenCalledWith(task, { ok: true }, expect.anything());
+    expect(svc.completeTask).toHaveBeenCalledWith('t1', {
+      variables: { ok: { value: true, type: 'Boolean' } },
+    });
+  });
+
+  it('refuses with 422 LINKED_DOCUMENT_MISSING when the gate finds something missing', async () => {
+    gate.mockResolvedValue({
+      missing: [{ slug: 'rip-ils', what: 'document', label: 'ILS' }],
+      variables: {},
+    });
+    const res = await auth(request(app).post('/v1/m2m/task/t1/complete')).send({ variables: {} });
+    expect(res.status).toBe(422);
+    expectToMatchOperation(res, 'post', '/m2m/task/{id}/complete');
+    expect(res.body.code).toBe('LINKED_DOCUMENT_MISSING');
+    expect(res.body.missing).toEqual([{ slug: 'rip-ils', what: 'document', label: 'ILS' }]);
+    expect(svc.completeTask).not.toHaveBeenCalled();
+  });
+
+  it('completes with the variables the gate sets, over those sent', async () => {
+    gate.mockResolvedValue({
+      missing: [],
+      variables: { rip_krediet: { value: 5, type: 'Long' } },
+    });
+    await auth(request(app).post('/v1/m2m/task/t1/complete')).send({
+      variables: { rip_krediet: '5' },
+    });
+    expect(svc.completeTask).toHaveBeenCalledWith('t1', {
+      variables: { rip_krediet: { value: 5, type: 'Long' } },
+    });
   });
 });
 

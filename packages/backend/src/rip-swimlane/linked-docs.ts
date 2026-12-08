@@ -109,6 +109,14 @@ export const linkedDocVariable = (slug: string): string => `linkedDoc_${slug}`;
 export const linkedDocNumberVariable = (slug: string): string => `linkedDocNumber_${slug}`;
 
 /**
+ * A link variable of either kind. Only the link and upload routes write them,
+ * after checking the document and the caller; a completion drops any it is
+ * sent (task.routes.ts, m2m.routes.ts).
+ */
+export const isLinkVariable = (name: string): boolean =>
+  name.startsWith('linkedDoc_') || name.startsWith('linkedDocNumber_');
+
+/**
  * XML attribute values read by regex arrive still entity-encoded (`&amp;`,
  * `&#246;`, `&#10;`). The swimlane parser gets them decoded from
  * fast-xml-parser; this brings the regex path to the same text.

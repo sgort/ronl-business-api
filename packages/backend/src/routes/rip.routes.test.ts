@@ -42,8 +42,31 @@ jest.mock('@services/operaton.service', () => ({
   },
 }));
 jest.mock('./edocs.access', () => ({
+  // The RIP document routes use ripEdocsAccess (#498); edocsAccess is for
+  // /v1/edocs and refuses here, so a route that still uses it fails.
+  edocsAccess: (req: Request, res: Response) => {
+    res.status(403).type('application/problem+json').json({
+      type: 'about:blank',
+      status: 403,
+      title: 'Forbidden',
+      detail: 'edocsAccess is not for RIP routes',
+      instance: req.originalUrl,
+      code: 'FORBIDDEN',
+    });
+  },
   // A person with an eDOCS identity, unless the test says otherwise.
-  edocsAccess: (req: Request, _res: Response, next: NextFunction) => {
+  ripEdocsAccess: (req: Request, res: Response, next: NextFunction) => {
+    if (req.headers['x-test-edocs-forbidden']) {
+      res.status(403).type('application/problem+json').json({
+        type: 'about:blank',
+        status: 403,
+        title: 'Forbidden',
+        detail: 'no caseworker, admin or Infra-board role',
+        instance: req.originalUrl,
+        code: 'FORBIDDEN',
+      });
+      return;
+    }
     if (!req.headers['x-test-no-edocs']) {
       (req as unknown as { edocs?: unknown }).edocs = { person: true };
     }
@@ -645,6 +668,25 @@ describe('linked documents (Infra-board, werkwijze B / B+)', () => {
       expect(res.status).toBe(200);
       expectToMatchOperation(res, 'get', '/rip/instances/{instanceId}/documents');
       expect(docs.listInstanceDocuments).toHaveBeenCalledWith('pi-1', null);
+    });
+
+    it('with ?edocs=false needs no eDOCS access at all (#498)', async () => {
+      svc.getRipInstanceDocuments.mockResolvedValue(r21Docs());
+      const res = await auth(
+        request(app)
+          .get('/v1/rip/instances/pi-1/documents?edocs=false')
+          .set('x-test-edocs-forbidden', '1')
+      );
+      expect(res.status).toBe(200);
+      expect(docs.listInstanceDocuments).toHaveBeenCalledWith('pi-1', null);
+    });
+
+    it('without ?edocs=false a refused eDOCS access is a 403', async () => {
+      const res = await auth(
+        request(app).get('/v1/rip/instances/pi-1/documents').set('x-test-edocs-forbidden', '1')
+      );
+      expect(res.status).toBe(403);
+      expectToMatchOperation(res, 'get', '/rip/instances/{instanceId}/documents');
     });
 
     it('reads nothing from eDOCS for an instance of another tenant', async () => {

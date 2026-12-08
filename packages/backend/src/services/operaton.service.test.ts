@@ -2796,10 +2796,13 @@ describe('getProcessDefinitionXml / getOpenTasksOfInstance', () => {
     mockClient.get.mockResolvedValue({
       data: [
         { id: 't1', taskDefinitionKey: 'Task_UitvoerenPSU', name: 'Uitvoeren PSU', assignee: null },
+        { id: 't2', taskDefinitionKey: 'Task_InvullenILS', name: 'Invullen ILS', assignee: 'u-1' },
       ],
     });
+    // The assignee decides, with the candidate groups, who may link (#498).
     await expect(svc.getOpenTasksOfInstance('pi-1')).resolves.toEqual([
-      { id: 't1', taskDefinitionKey: 'Task_UitvoerenPSU', name: 'Uitvoeren PSU' },
+      { id: 't1', taskDefinitionKey: 'Task_UitvoerenPSU', name: 'Uitvoeren PSU', assignee: null },
+      { id: 't2', taskDefinitionKey: 'Task_InvullenILS', name: 'Invullen ILS', assignee: 'u-1' },
     ]);
     expect(mockClient.get).toHaveBeenCalledWith('/task', { params: { processInstanceId: 'pi-1' } });
   });

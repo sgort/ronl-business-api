@@ -223,6 +223,26 @@ describe('linkDocument', () => {
     expect(svc.setProcessVariables).not.toHaveBeenCalled();
   });
 
+  // #498 item 4: who may link is who may complete (mayWorkTask). The person
+  // the open task is assigned to may link, also outside its candidate
+  // groups -- a task that names an assignee and no groups was unlinkable.
+  it('lets the assignee of the open task link, outside its candidate groups', async () => {
+    svc.getOpenTasksOfInstance.mockResolvedValue([
+      { id: 't-1', taskDefinitionKey: 'Task_UitvoerenPSU', name: 'PSU', assignee: 'u-assigned' },
+    ]);
+    const e = edocs();
+    e.listContents.mockResolvedValue([item()]);
+    const result = await linkDocument(
+      'pi',
+      'rip-psu-presentatie',
+      '3500501',
+      { userId: 'u-assigned', roles: ['rip-ao'] },
+      e,
+      allow
+    );
+    expect(result?.link.linkedBy).toBe('u-assigned');
+  });
+
   it.each([
     ['an undeclared slug', 'rip-onbekend', PL, 404, 'UNKNOWN_DOCUMENT'],
     [
@@ -431,6 +451,36 @@ describe('checkTaskCompletion', () => {
         label: 'Verzamelmap documenten V&G: Aanstelling V&G-coördinator ontwerpfase',
       },
     ]);
+  });
+
+  // #498 item 3: when the folder cannot be listed -- eDOCS down, or the
+  // service account not allowed to see it -- the gate does not know the
+  // checklist, so it counts every item as missing and the completion is
+  // refused. It fails closed, never open.
+  it.each([
+    ['the listing fails', 'reject'],
+    ['there is no eDOCS client', 'none'],
+  ])('counts every checklist item missing when %s', async (_why, mode) => {
+    svc.getProcessDefinitionXml.mockResolvedValue(R24);
+    svc.getRipDocumentContext.mockResolvedValue(
+      context(R24, {
+        'linkedDoc_rip-verzamelmap-vg': JSON.stringify({ documentId: 'f1', map: true }),
+      })
+    );
+    const e = edocs();
+    e.listContents.mockRejectedValue(new Error('eDOCS unavailable'));
+    const result = await checkTaskCompletion(
+      {
+        processDefinitionId: 'd',
+        processInstanceId: 'pi',
+        taskDefinitionKey: 'Task_SamenstellenVerzamelmapVG',
+      },
+      {},
+      mode === 'reject' ? e : null
+    );
+    const checklist = result.missing.filter((m) => m.what === 'checklist');
+    expect(checklist.length).toBeGreaterThan(1);
+    expect(checklist.every((m) => m.slug === 'rip-verzamelmap-vg')).toBe(true);
   });
 });
 

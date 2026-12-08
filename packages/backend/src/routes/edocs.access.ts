@@ -27,6 +27,18 @@ declare module 'express-serve-static-core' {
 
 const PERSON_ROLES = ['caseworker', 'admin'];
 
+/**
+ * The Infra-board's people (#498): a candidate of a RIP document task holds
+ * a rip-* role, or infra-projectteam or infra-medewerker, and none of them
+ * includes caseworker in the realm. They act in eDOCS as themselves, so
+ * eDOCS's own rights still decide what they see.
+ */
+const isRipRole = (role: string) =>
+  role.startsWith('rip-') || role === 'infra-projectteam' || role === 'infra-medewerker';
+
+const isEdocsPerson = (role: string) => PERSON_ROLES.includes(role);
+const isRipDocumentsPerson = (role: string) => isEdocsPerson(role) || isRipRole(role);
+
 /** Every refusal is an RFC 9457 problem detail, like the rest of the API. */
 const fail = (req: Request, res: Response, status: number, code: string, detail: string) =>
   sendProblem(res, req, { status, code, detail });
@@ -41,7 +53,39 @@ const fail = (req: Request, res: Response, status: number, code: string, detail:
  *   they have none, the reason is recorded and requireEdocsPrincipal decides.
  * - In stub mode nobody talks to eDOCS, so a person gets the stub service client.
  */
-export async function edocsAccess(req: Request, res: Response, next: NextFunction): Promise<void> {
+export function edocsAccess(req: Request, res: Response, next: NextFunction): Promise<void> {
+  return resolveEdocsAccess(
+    req,
+    res,
+    next,
+    isEdocsPerson,
+    'eDOCS requires the caseworker or admin role.'
+  );
+}
+
+/**
+ * edocsAccess for the RIP document routes (/v1/rip/instances/:id/documents,
+ * /workspace, /link, /upload): a person may also hold a RIP role. Link and
+ * upload still require the task's candidate groups (rip-documents.service).
+ * /v1/edocs itself stays caseworker or admin.
+ */
+export function ripEdocsAccess(req: Request, res: Response, next: NextFunction): Promise<void> {
+  return resolveEdocsAccess(
+    req,
+    res,
+    next,
+    isRipDocumentsPerson,
+    'Project documents require the caseworker or admin role, or an Infra-board role.'
+  );
+}
+
+async function resolveEdocsAccess(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+  personMayUse: (role: string) => boolean,
+  forbiddenDetail: string
+): Promise<void> {
   const azp = req.auth?.azp;
   if (azp !== config.keycloak.clientId) {
     if (azp && config.edocs.allowedClients.includes(azp)) {
@@ -61,8 +105,8 @@ export async function edocsAccess(req: Request, res: Response, next: NextFunctio
   }
 
   const user = req.user;
-  if (!user || !user.roles.some((role) => PERSON_ROLES.includes(role))) {
-    fail(req, res, 403, 'FORBIDDEN', 'eDOCS requires the caseworker or admin role.');
+  if (!user || !user.roles.some(personMayUse)) {
+    fail(req, res, 403, 'FORBIDDEN', forbiddenDetail);
     return;
   }
 
