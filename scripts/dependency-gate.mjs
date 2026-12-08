@@ -13,8 +13,9 @@
  * be open. Every package version the lockfile adds or changes must also be at
  * least minReleaseAgeDays (lockfile-review.json) old, unless a committed
  * cooldownOverride or a Renovate security update lets it through; both are
- * logged in the report. The rules: §4 of
- * docs/superpowers/specs/2026-11-27-dependency-register-gate-design.md.
+ * logged in the report. The rules: §4 of linked-data-explorer's
+ * docs/superpowers/specs/2026-11-27-dependency-register-gate-design.md (not
+ * copied here); "spec §" below means its sections.
  *
  * Reads the lockfiles and the register, and asks the npm registry and the
  * GitHub API; installs nothing. Runs in the lockfile-review job of
