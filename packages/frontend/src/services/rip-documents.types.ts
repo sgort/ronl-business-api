@@ -58,6 +58,8 @@ export interface InstanceDocumentsData {
   kredietChecks?: KredietCheck[];
   edocsWorkspaceId?: string | null;
   uploadTarget?: 'workspace' | 'edocs';
+  /** The largest upload the server accepts, in bytes (EDOCS_LINKED_UPLOAD_MAX_MB). */
+  uploadMaxBytes?: number;
 }
 
 export interface WorkspaceItem {

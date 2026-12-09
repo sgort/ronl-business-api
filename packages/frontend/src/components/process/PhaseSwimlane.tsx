@@ -320,7 +320,7 @@ export default function PhaseSwimlane({
               <div
                 key={n.id}
                 title={n.dmn ? `${n.label} (${n.dmn})` : n.label}
-                className={`pb-swim-node ${st(n.id)} ${kindClass}${mark === 'mine' ? ' pb-swim-node-claimed' : ''}${focus ? ' pv-focus' : ''}${n.docs?.length ? ' has-docs' : ''}`}
+                className={`pb-swim-node ${st(n.id)} ${kindClass}${mark === 'mine' ? ' pb-swim-node-claimed' : ''}${focus ? ' pv-focus' : ''}${n.docs?.length || n.linkedDocs?.length ? ' has-docs' : ''}`}
                 data-node-id={n.id}
                 {...(mark ? { 'data-mark': mark } : {})}
                 style={{
@@ -332,10 +332,21 @@ export default function PhaseSwimlane({
                 }}
               >
                 <span className="nlabel">{n.label}</span>
-                {n.docs?.length ? (
+                {n.docs?.length || n.linkedDocs?.length ? (
                   <span className="nfoot">
-                    {n.docs.map((doc) => (
+                    {(n.docs ?? []).map((doc) => (
                       <span key={doc} className="ndoc">
+                        {doc}
+                      </span>
+                    ))}
+                    {/* Linked documents stay in eDOCS (werkwijze B/B+) and must
+                        be linked before the task completes (#498). */}
+                    {(n.linkedDocs ?? []).map((doc) => (
+                      <span
+                        key={`linked-${doc}`}
+                        className="ndoc ndoc-linked"
+                        title={`${doc} — in eDOCS, gekoppeld`}
+                      >
                         {doc}
                       </span>
                     ))}

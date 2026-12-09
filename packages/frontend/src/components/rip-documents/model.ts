@@ -4,6 +4,7 @@
  * components stay thin. The server repeats every completion rule; these exist
  * so the person sees what is missing before pressing the button.
  */
+import { RIP_PHASE_KEYS } from '@ronl/shared';
 import type {
   DocKind,
   DocStatus,
@@ -99,6 +100,21 @@ export function kredietSuggestion(
 ): 'binnen' | 'buiten' | null {
   if (raming === null || krediet === null) return null;
   return raming <= krediet ? 'binnen' : 'buiten';
+}
+
+const RIP_PROCESS_KEYS = new Set(RIP_PHASE_KEYS.map((p) => p.processDefinitionKey));
+
+/**
+ * Is this a task of a RIP phase process, the only processes with Infra-board
+ * documents? By the task's definition key, or the key part of its definition
+ * id (`RipR21Process:4:abc`) when the key is absent (#498).
+ */
+export function isRipTask(task: {
+  processDefinitionKey?: string | null;
+  processDefinitionId?: string | null;
+}): boolean {
+  const key = task.processDefinitionKey || task.processDefinitionId?.split(':')[0] || '';
+  return RIP_PROCESS_KEYS.has(key);
 }
 
 /** The documents a task has to link (B / B+), ignoring what is already done or not needed. */

@@ -13,6 +13,7 @@ import {
   taskCompletionState,
   wipSummary,
   type TaskInputs,
+  isRipTask,
 } from './model';
 
 const doc = (over: Partial<InstanceDocument> = {}): InstanceDocument => ({
@@ -322,5 +323,21 @@ describe('documentErrorText', () => {
       documentErrorText({ code: 'NOT_CANDIDATE', detail: 'U mag dit niet.' }, 'x', detail)
     ).toBe('U mag dit niet.');
     expect(documentErrorText(undefined, 'Koppelen mislukt.', detail)).toBe('Koppelen mislukt.');
+  });
+});
+
+describe('isRipTask (#498)', () => {
+  it('knows a RIP phase by its key, or by the key part of its definition id', () => {
+    expect(isRipTask({ processDefinitionKey: 'RipR21Process' })).toBe(true);
+    expect(isRipTask({ processDefinitionId: 'RipR61Process:3:abc' })).toBe(true);
+    expect(
+      isRipTask({ processDefinitionKey: null, processDefinitionId: 'RipR24Process:1:x' })
+    ).toBe(true);
+  });
+
+  it('is false for any other process, and for a task that names none', () => {
+    expect(isRipTask({ processDefinitionKey: 'AwbShellProcess' })).toBe(false);
+    expect(isRipTask({ processDefinitionId: 'Plain:1:x' })).toBe(false);
+    expect(isRipTask({})).toBe(false);
   });
 });

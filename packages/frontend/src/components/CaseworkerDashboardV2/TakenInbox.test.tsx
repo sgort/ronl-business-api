@@ -795,6 +795,8 @@ describe('TakenInbox — linked documents (Infra-board)', () => {
           assignee: 'user-1',
           name: 'Uitvoeren PSU',
           processInstanceId: 'pi-9',
+          processDefinitionId: 'RipR21Process:4:abc',
+          processDefinitionKey: 'RipR21Process',
           taskDefinitionKey: 'Task_UitvoerenPSU',
         }),
       ],
@@ -851,5 +853,42 @@ describe('TakenInbox — linked documents (Infra-board)', () => {
     expect(
       screen.queryByRole('heading', { name: 'Documenten bij deze taak' })
     ).not.toBeInTheDocument();
+  });
+
+  // #498 item 5: only a RIP phase's tasks have Infra-board documents. Any
+  // other task reads none, so it neither waits for them nor shows their error.
+  it('reads no RIP documents for a task of another process, even when that read would fail', async () => {
+    const user = userEvent.setup();
+    mockBusinessApi.rip.instanceDocuments.mockRejectedValue(new Error('403'));
+    mockBusinessApi.task.list.mockResolvedValue({
+      success: true,
+      data: [makeTask({ assignee: 'user-1' })],
+    });
+    render(<TakenInbox user={{ sub: 'user-1' } as never} />);
+    await user.click(await screen.findByText('Aanvraag beoordelen'));
+    expect(await screen.findByText('task-form')).toBeInTheDocument();
+    expect(mockBusinessApi.rip.instanceDocuments).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText('De documenten van deze taak konden niet worden geladen.')
+    ).not.toBeInTheDocument();
+  });
+
+  it('recognises a RIP task by its definition id when the task carries no key', async () => {
+    const user = userEvent.setup();
+    mockBusinessApi.task.list.mockResolvedValue({
+      success: true,
+      data: [
+        makeTask({
+          assignee: 'user-1',
+          processInstanceId: 'pi-7',
+          processDefinitionId: 'RipR24Process:2:x',
+          processDefinitionKey: undefined,
+        }),
+      ],
+    });
+    render(<TakenInbox user={{ sub: 'user-1' } as never} />);
+    await user.click(await screen.findByText('Aanvraag beoordelen'));
+    expect(await screen.findByText('task-form')).toBeInTheDocument();
+    expect(mockBusinessApi.rip.instanceDocuments).toHaveBeenCalledWith('pi-7');
   });
 });

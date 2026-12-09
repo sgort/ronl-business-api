@@ -20,12 +20,25 @@ interface Props {
   variables: Record<string, unknown> | null;
   onCompleted: () => void;
   onError: () => void;
+  /**
+   * Read the task's Infra-board documents. Off for a task of a process that
+   * has none (the caseworker inbox passes isRipTask): the form then shows at
+   * once, with no read to wait for or to fail (#498).
+   */
+  documents?: boolean;
 }
 
 const EMPTY: TaskDocumentsState = { loading: true, blockedText: null, variables: {} };
+const NONE: TaskDocumentsState = { loading: false, blockedText: null, variables: {} };
 
-export default function TaskCompletion({ task, variables, onCompleted, onError }: Props) {
-  const [docState, setDocState] = useState<TaskDocumentsState>(EMPTY);
+export default function TaskCompletion({
+  task,
+  variables,
+  onCompleted,
+  onError,
+  documents = true,
+}: Props) {
+  const [docState, setDocState] = useState<TaskDocumentsState>(documents ? EMPTY : NONE);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const [serverMissing, setServerMissing] = useState<MissingItem[] | null>(null);
 
@@ -36,13 +49,15 @@ export default function TaskCompletion({ task, variables, onCompleted, onError }
 
   return (
     <>
-      <TaskDocuments
-        key={task.id}
-        task={task}
-        formData={formData}
-        serverMissing={serverMissing}
-        onState={onState}
-      />
+      {documents && (
+        <TaskDocuments
+          key={task.id}
+          task={task}
+          formData={formData}
+          serverMissing={serverMissing}
+          onState={onState}
+        />
+      )}
       {!docState.loading && (
         <TaskFormViewer
           taskId={task.id}

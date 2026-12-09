@@ -129,6 +129,7 @@ import { operatonService } from '@services/operaton.service';
 import * as ripDocuments from '@services/rip-documents/rip-documents.service';
 import { auditLog } from '@middleware/audit.middleware';
 import { RIP_PHASE_KEYS } from '@ronl/shared';
+import { config } from '@utils/config';
 import { parseSwimlane } from '../rip-swimlane/bpmn-swimlane';
 
 /** Every phase modelled as BPMN — the exact list both phase endpoints query. */
@@ -621,6 +622,17 @@ describe('linked documents (Infra-board, werkwijze B / B+)', () => {
   };
 
   describe('GET /instances/:instanceId/documents', () => {
+    // #498 item 6: the panel refuses a file over the limit before sending it,
+    // so it must use the server's EDOCS_LINKED_UPLOAD_MAX_MB, not its own 20.
+    it('tells the panel the upload limit the server applies', async () => {
+      svc.getRipInstanceDocuments.mockResolvedValue(r21Docs());
+      docs.listInstanceDocuments.mockResolvedValue(EMPTY_DOCUMENTS);
+      const res = await auth(request(app).get('/v1/rip/instances/pi-1/documents?edocs=false'));
+      expect(res.status).toBe(200);
+      expectToMatchOperation(res, 'get', '/rip/instances/{instanceId}/documents');
+      expect(res.body.data.uploadMaxBytes).toBe(config.edocs.linkedUploadMaxBytes);
+    });
+
     it('adds every declared document and the kredietchecks', async () => {
       svc.getRipInstanceDocuments.mockResolvedValue(r21Docs());
       docs.listInstanceDocuments.mockResolvedValue({

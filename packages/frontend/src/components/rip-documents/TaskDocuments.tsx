@@ -33,8 +33,11 @@ import {
 } from './model';
 import './rip-documents.css';
 
-/** Largest file the IOU sends; the backend refuses above EDOCS_LINKED_UPLOAD_MAX_MB (default 20). */
-const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+/**
+ * The upload limit until the server has said its own (uploadMaxBytes, from
+ * EDOCS_LINKED_UPLOAD_MAX_MB): the backend's default (#498).
+ */
+const DEFAULT_MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
 export interface TaskDocumentsState {
   /** The first read of the documents is still running: what the task asks is not known yet. */
@@ -212,8 +215,10 @@ export default function TaskDocuments({ task, formData, serverMissing, onState }
 
   const upload = async (doc: InstanceDocument, file: File) => {
     setActionError(null);
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setActionError('Het bestand is groter dan 20 MB.');
+    const maxBytes = data?.uploadMaxBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
+    if (file.size > maxBytes) {
+      const mb = Math.round((maxBytes / (1024 * 1024)) * 10) / 10;
+      setActionError(`Het bestand is groter dan ${mb.toLocaleString('nl-NL')} MB.`);
       return;
     }
     setBusy(doc.slug);

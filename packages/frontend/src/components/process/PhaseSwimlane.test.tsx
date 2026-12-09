@@ -631,6 +631,48 @@ describe('PhaseSwimlane — marks path (ProcessView)', () => {
     expect(container.querySelector('[data-node-id="n"]')!.classList).not.toContain('has-docs');
   });
 
+  // #498 item 7: a linked (B/B+) document is drawn too. R2.2's "Opstellen
+  // concept VO" moved the Ontwerptoelichting to linkedDocumentRef, and its
+  // node lost the badge.
+  it('draws linked documents in the footer, marked as linked, after the generated ones', () => {
+    const model: PhaseSwimlaneModel = {
+      phaseCode: 'X',
+      lanes: [{ key: 'l', label: 'L' }],
+      nodes: [
+        {
+          id: 'b',
+          bpmnId: 'b',
+          kind: 'task',
+          col: 0,
+          row: 0,
+          label: 'Opstellen concept VO',
+          docs: ['Objectenboom'],
+          linkedDocs: ['Ontwerptoelichting'],
+        },
+        {
+          id: 'o',
+          bpmnId: 'o',
+          kind: 'task',
+          col: 1,
+          row: 0,
+          label: 'Alleen gekoppeld',
+          linkedDocs: ['PSU-presentatie'],
+        },
+      ],
+      edges: [],
+    };
+    const { container } = render(<PhaseSwimlane model={model} statusById={{}} marks={new Map()} />);
+    const both = container.querySelector('[data-node-id="b"]')!;
+    expect([...both.querySelectorAll('.ndoc')].map((e) => e.textContent)).toEqual([
+      'Objectenboom',
+      'Ontwerptoelichting',
+    ]);
+    expect(both.querySelector('.ndoc-linked')!.textContent).toBe('Ontwerptoelichting');
+    const only = container.querySelector('[data-node-id="o"]')!;
+    expect(only.classList).toContain('has-docs');
+    expect(only.querySelector('.ndoc-linked')!.getAttribute('title')).toMatch(/eDOCS/);
+  });
+
   it('uses the roomy grid on the marks path', () => {
     const { container } = draw();
     const t1 = container.querySelector<HTMLElement>('[data-node-id="t1"]')!;
