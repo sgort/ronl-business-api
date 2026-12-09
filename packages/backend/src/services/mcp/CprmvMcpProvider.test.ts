@@ -45,15 +45,18 @@ describe('CprmvMcpProvider — core', () => {
     ]);
   });
 
-  it('offers the three legislation tools out of what the CPRMV MCP server lists', async () => {
-    // tools/list from the CPRMV API with fastmcp 4.0.10 (cprmv !21, 29 October 2026).
+  it('offers the two legislation tools out of what the CPRMV MCP server lists', async () => {
+    // tools/list from CPRMV 0.4.3 at https://cprmv.open-regels.nl/mcp/ (9 December
+    // 2026). 0.4.3 removed celex_cellar_by_celex and eli_cellar_by_eli; rules_raw
+    // passes a whole publication through, so it stays out (#489).
     const listed = [
-      'celex_cellar_by_celex',
       'cprmv_info',
-      'eli_cellar_by_eli',
+      'health_health_get',
+      'methods_0_4_3_methods',
       'methods_methods_get',
-      'ref_ref_get',
       'rules_rules',
+      'rules_raw',
+      'ref_ref_get',
     ];
     const p = new CprmvMcpProvider();
     inject(p, {
@@ -64,11 +67,7 @@ describe('CprmvMcpProvider — core', () => {
 
     const tools = await p.getToolDefinitions();
 
-    expect(tools.map((t) => t.name).sort()).toEqual([
-      'celex_cellar_by_celex',
-      'ref_ref_get',
-      'rules_rules',
-    ]);
+    expect(tools.map((t) => t.name).sort()).toEqual(['ref_ref_get', 'rules_rules']);
     expect(mockWarn).not.toHaveBeenCalled();
   });
 
@@ -86,7 +85,7 @@ describe('CprmvMcpProvider — core', () => {
 
     expect(mockWarn).toHaveBeenCalledWith(
       expect.stringContaining('not listed'),
-      expect.objectContaining({ missing: ['celex_cellar_by_celex', 'ref_ref_get'] })
+      expect.objectContaining({ missing: ['ref_ref_get'] })
     );
   });
 
@@ -109,6 +108,8 @@ describe('CprmvMcpProvider — core', () => {
     inject(p, {});
     expect(p.isConnected()).toBe(true);
     expect(p.systemPromptContribution()).toContain('Legislation');
+    // #489: no tool the server no longer has may be named to the assistant.
+    expect(p.systemPromptContribution()).not.toContain('celex_cellar_by_celex');
   });
 
   it('callTool rethrows a non-session error without reconnecting', async () => {

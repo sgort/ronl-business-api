@@ -7,10 +7,14 @@ import type { McpProvider, McpProviderMeta, McpToolResult, ToolDefinition } from
 
 const logger = createLogger('cprmv-provider');
 
-// The names fastmcp 4 gives the CPRMV API's routes (cprmv !21). fastmcp derives
+// The names fastmcp gives the CPRMV API's routes (cprmv !21). fastmcp derives
 // them, so a fastmcp upgrade in cprmv can rename them: allowedTools() warns when
 // one goes missing rather than leaving the source quietly without tools.
-const ALLOWED_TOOLS = new Set(['rules_rules', 'ref_ref_get', 'celex_cellar_by_celex']);
+// CPRMV 0.4.3 removed celex_cellar_by_celex; rules_raw, new there, passes a
+// whole publication through and is left out (#489).
+// ref_ref_get stays although CPRMV answers juriconnect and ELI with a redirect
+// its MCP tools do not follow (open-regels/cprmv#79); the prompt falls back.
+const ALLOWED_TOOLS = new Set(['rules_rules', 'ref_ref_get']);
 
 type ListedTool = { name: string; description?: string; inputSchema: unknown };
 
@@ -122,9 +126,8 @@ export class CprmvMcpProvider implements McpProvider {
 You have access to Dutch and European legislation via the CPRMV API at: ${config.cprmv.url}
 
 Available tools:
-- rules_rules           — retrieves a rule or rule set from BWB (Dutch national law), CVDR (municipal regulations), or EU CELLAR (European publications); supports path navigation to individual articles
-- ref_ref_get           — resolves a rule by reference method (juriconnect); supports jci 1.3 and 1.31 for artikel, hoofdstuk, paragraaf, onderdeel, lid
-- celex_cellar_by_celex — finds EU CELLAR publications by CELEX id; returns ruleset IDs usable with rules_rules
+- rules_rules — retrieves a rule or rule set from BWB (Dutch national law), CVDR (municipal regulations), or EU CELLAR (European publications); supports path navigation to individual articles
+- ref_ref_get — resolves a reference to a rule: juriconnect (jci 1.3 and 1.31, for artikel, hoofdstuk, paragraaf, onderdeel, lid), an ELI for an EU publication on CELLAR, or a wetten.overheid.nl URL
 
 Rule ID path format examples:
 - BWB: \`BWBR0015703, Artikel 20, onderdeel a.\`  (current version)
@@ -133,6 +136,8 @@ Rule ID path format examples:
 - EU CELLAR: \`CFMX483e4752e-f2e5-11e8-9982-01aa75ed71a1.0017.02_DOC_2, Artikel 1\`
 
 Rule path matching ignores non-alphanumeric characters and whitespace. Intermediate rule IDs may be omitted.
+
+Prefer rules_rules with a rule id path. ref_ref_get can fail with a "307 Temporary Redirect" error: the API answers a juriconnect or ELI reference with a redirect, which its MCP tools do not follow. Then rewrite a juriconnect reference as a rule id path yourself and call rules_rules: \`jci1.31:c:BWBR0015703&artikel=20&o=a\` becomes \`BWBR0015703, Artikel 20, onderdeel a.\`
 
 Never narrate tool calls in your response text. Only return the final answer.`;
   }
