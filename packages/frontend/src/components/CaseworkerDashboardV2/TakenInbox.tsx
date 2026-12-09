@@ -24,6 +24,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityHistoryItem, KeycloakUser, PhaseSwimlaneModel, Task } from '@ronl/shared';
 import { businessApi } from '../../services/api';
 import TaskCompletion from '../rip-documents/TaskCompletion';
+import { isRipTask } from '../rip-documents/model';
 import { activityTypeLabel, AUTOMATED_TYPES } from '../CaseworkerDashboard/processSteps';
 import ProcessVarsDisclosure from '../process/ProcessVarsDisclosure';
 import { useTaskProcessContext } from '../process/useTaskProcessContext';
@@ -523,6 +524,7 @@ export default function TakenInbox({ user, initialFilter = 'all', onCountChange 
                 <TaskCompletion
                   key={selected.id}
                   task={selected}
+                  documents={isRipTask(selected)}
                   variables={taskVariables}
                   onCompleted={() => {
                     // Don't null selectedId here — that would clear `selected`

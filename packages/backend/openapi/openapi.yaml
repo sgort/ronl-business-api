@@ -5791,6 +5791,13 @@ paths:
                             type: array
                             items: { $ref: '#/components/schemas/RipKredietCheck' }
                           edocsWorkspaceId: { type: [string, 'null'] }
+                          uploadMaxBytes:
+                            type: integer
+                            minimum: 1
+                            description: |
+                              The largest file `.../documents/{slug}/upload` accepts, in
+                              bytes (`EDOCS_LINKED_UPLOAD_MAX_MB`, default 20 MB). The
+                              panel refuses a larger file before sending it.
                           uploadTarget:
                             type: string
                             enum: [workspace, edocs]

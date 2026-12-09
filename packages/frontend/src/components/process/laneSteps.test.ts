@@ -97,6 +97,28 @@ describe('buildTrail', () => {
     );
   });
 
+  // #498 item 7: a task whose only document is linked (B/B+) still names it.
+  it('falls back to the first linked document when the task generates none', () => {
+    const model = NOTIFY.models[A];
+    const withLinked = {
+      ...NOTIFY,
+      models: {
+        ...NOTIFY.models,
+        [A]: {
+          ...model,
+          nodes: model.nodes.map((n) =>
+            n.id === 'Task_Phase6_Notify'
+              ? { ...n, docs: undefined, linkedDocs: ['PSU-presentatie'] }
+              : n
+          ),
+        },
+      },
+    };
+    expect(buildTrail(withLinked).find((s) => s.nodeId === 'Task_Phase6_Notify')!.doc).toBe(
+      'PSU-presentatie'
+    );
+  });
+
   it('walks out of a subprocess into its parent, after the calling node', () => {
     const c = ctx(
       [

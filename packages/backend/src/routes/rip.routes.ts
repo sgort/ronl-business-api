@@ -372,6 +372,8 @@ router.get('/instances/:instanceId/documents', documentsListAccess, async (req, 
         kredietChecks: docs.kredietChecks,
         edocsWorkspaceId: docs.edocsWorkspaceId,
         uploadTarget: docs.uploadTarget,
+        // The panel refuses a larger file before sending it (#498).
+        uploadMaxBytes: config.edocs.linkedUploadMaxBytes,
       },
     });
   } catch (error) {

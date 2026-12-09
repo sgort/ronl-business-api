@@ -105,7 +105,7 @@ function stepOf(
     laneKey: model.lanes[node.row]?.key ?? '',
     state,
     ...(node.dmn ? { dmn: node.dmn } : {}),
-    ...(node.docs?.[0] ? { doc: node.docs[0] } : {}),
+    ...(firstDoc(node) ? { doc: firstDoc(node) } : {}),
     isMine: false,
     ...(isGateway(node)
       ? { gateway: gatewayKind(node, model.edges) ?? undefined, idLabel: isIdLabel(node) }
@@ -155,6 +155,9 @@ function nextSteps(ctx: ProcessContext): TrailStep[] {
  * events are left out, and so is an entry whose node its model no longer has
  * (the model is the newest deployment; the case may have run an older one).
  */
+/** A generated document first; a linked (B/B+) one when the task makes none (#498). */
+const firstDoc = (node: SwimNode): string | undefined => node.docs?.[0] ?? node.linkedDocs?.[0];
+
 export function buildTrail(ctx: ProcessContext): TrailStep[] {
   const trail: TrailStep[] = [];
   ctx.history.forEach((entry, i) => {
