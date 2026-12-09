@@ -176,3 +176,24 @@ groups_ should be:
 Both roles now exist, so answering either means removing or renaming one rather
 than adding it. That is a smaller change than leaving them absent would have
 been, and it does not block anything meanwhile.
+
+## Test accounts per role
+
+`test-infra-flevoland` holds every RIP role, so it sees every task and can
+never show what a single role misses. The role accounts below do. All are in
+`config/keycloak/ronl-realm.json`, municipality `flevoland`, password `test123`,
+and none holds `caseworker`: the Infra-board and its document routes accept the
+Infra and RIP roles themselves since #529, and an account with `caseworker`
+would hide a route that still asks for it (#498).
+
+| Account                          | RIP roles                                                                          | Document tasks it can work                                                                         |
+| -------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `test-infra-pl-flevoland`        | `rip-projectleider`                                                                | R2.1 _Uitvoeren PSU en aanvullen Projectplan_; R2.4 _Invullen ILS_, _Samenstellen Verzamelmap V&G_ |
+| `test-infra-po-flevoland`        | `rip-projectondersteuner`                                                          | none in R2.1–R2.4                                                                                  |
+| `test-infra-ao-flevoland`        | `rip-ao`                                                                           | none in R2.1–R2.4                                                                                  |
+| `test-infra-aandrager-flevoland` | `rip-aandrager`                                                                    | R2.2 _Bespreken concept VO_                                                                        |
+| `test-infra-ontwerper-flevoland` | `rip-ontwerper`, `rip-team`, `rip-kostenadviseur`, `rip-kosten-contractdeskundige` | the other R2.2 and R2.3 document tasks, and R2.4 _Opstellen Projectraming DO_                      |
+
+Each also holds `infra-medewerker` and `infra-projectteam`. The realm file is
+read only when Keycloak imports a new realm: on an existing local realm, and on
+ACC and PROD, create or change the accounts by hand.
