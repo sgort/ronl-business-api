@@ -1108,7 +1108,7 @@
         "assurance_level": ["hoog"],
         "employee_id": ["EMP-FLV-011"]
       },
-      "realmRoles": ["caseworker", "infra-medewerker", "infra-projectteam", "rip-projectleider"]
+      "realmRoles": ["infra-medewerker", "infra-projectteam", "rip-projectleider"]
     },
     {
       "username": "test-infra-po-flevoland",
@@ -1130,12 +1130,7 @@
         "assurance_level": ["hoog"],
         "employee_id": ["EMP-FLV-012"]
       },
-      "realmRoles": [
-        "caseworker",
-        "infra-medewerker",
-        "infra-projectteam",
-        "rip-projectondersteuner"
-      ]
+      "realmRoles": ["infra-medewerker", "infra-projectteam", "rip-projectondersteuner"]
     },
     {
       "username": "test-infra-ao-flevoland",
@@ -1157,7 +1152,7 @@
         "assurance_level": ["hoog"],
         "employee_id": ["EMP-FLV-013"]
       },
-      "realmRoles": ["caseworker", "infra-medewerker", "infra-projectteam", "rip-ao"]
+      "realmRoles": ["infra-medewerker", "infra-projectteam", "rip-ao"]
     },
     {
       "username": "test-infra-aandrager-flevoland",
@@ -1179,7 +1174,36 @@
         "assurance_level": ["hoog"],
         "employee_id": ["EMP-FLV-014"]
       },
-      "realmRoles": ["caseworker", "infra-medewerker", "infra-projectteam", "rip-aandrager"]
+      "realmRoles": ["infra-medewerker", "infra-projectteam", "rip-aandrager"]
+    },
+    {
+      "username": "test-infra-ontwerper-flevoland",
+      "enabled": true,
+      "firstName": "Infra",
+      "lastName": "Ontwerper Flevoland",
+      "email": "infra-ontwerper@flevoland.nl",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test123",
+          "temporary": false
+        }
+      ],
+      "attributes": {
+        "municipality": ["flevoland"],
+        "organisation_type": ["province"],
+        "assurance_level": ["hoog"],
+        "employee_id": ["EMP-FLV-015"]
+      },
+      "realmRoles": [
+        "infra-medewerker",
+        "infra-projectteam",
+        "rip-ontwerper",
+        "rip-team",
+        "rip-kostenadviseur",
+        "rip-kosten-contractdeskundige"
+      ]
     },
     {
       "username": "test-citizen-uwv",

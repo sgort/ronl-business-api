@@ -4175,7 +4175,7 @@ paths:
         '422':
           description: |
             The signer has no e-mail address, so the request cannot be
-            delivered (`MISSING_SIGNER_EMAIL`). The only 422 in this API.
+            delivered (`MISSING_SIGNER_EMAIL`).
           $ref: '#/components/responses/Error'
         '500':
           description: '`SIGNATURE_PACKAGE_FAILED`.'
