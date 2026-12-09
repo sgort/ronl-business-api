@@ -1,0 +1,11 @@
+{
+  "accepted": [
+    {
+      "advisory": "GHSA-x8j4-g9rr-8j87",
+      "package": "react-router",
+      "issue": 395,
+      "until": "2027-03-08",
+      "reason": "ReDoS in matchPath/matchRoutes on trailing slashes. All four apps are client-rendered, so route matching runs only in the visitor's own browser on the URL they opened: a crafted link can freeze that one tab, nothing on a server. No 6.x fix; it needs React Router 7.18.3 (#395). Register row in SECURITY-PIPELINE.md."
+    }
+  ]
+}
