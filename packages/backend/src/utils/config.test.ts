@@ -250,10 +250,21 @@ describe('config defaults (empty environment)', () => {
     });
   });
 
+  // #489: since CPRMV 0.4.3 the MCP server answers on /mcp/ only. A bare /mcp
+  // redirects to plain http, which the MCP client refuses to follow.
+  it('ends the CPRMV MCP URL in a slash, and leaves one that has it alone', () => {
+    expect(loadConfig({ CPRMV_URL: 'https://cprmv.open-regels.nl/mcp' }).cprmv.url).toBe(
+      'https://cprmv.open-regels.nl/mcp/'
+    );
+    expect(loadConfig({ CPRMV_URL: 'https://cprmv.open-regels.nl/mcp/' }).cprmv.url).toBe(
+      'https://cprmv.open-regels.nl/mcp/'
+    );
+  });
+
   it('defaults every MCP provider to disabled', () => {
     expect(config.mcp).toEqual({ enabled: false, skipHealthCheck: false });
     expect(config.triplydb).toEqual({ enabled: false, endpoint: '', token: '' });
-    expect(config.cprmv).toEqual({ enabled: false, url: 'https://acc.cprmv.open-regels.nl/mcp' });
+    expect(config.cprmv).toEqual({ enabled: false, url: 'https://acc.cprmv.open-regels.nl/mcp/' });
     expect(config.lde).toEqual({
       enabled: false,
       databaseUrl: '',
@@ -388,7 +399,7 @@ describe('config overrides (every variable set)', () => {
       endpoint: 'https://triply.test/sparql',
       token: 'triply-token',
     });
-    expect(config.cprmv).toEqual({ enabled: true, url: 'https://cprmv.test/mcp' });
+    expect(config.cprmv).toEqual({ enabled: true, url: 'https://cprmv.test/mcp/' });
     expect(config.lde).toEqual({
       enabled: true,
       databaseUrl: 'postgresql://u:p@lde.test:5432/lde',
