@@ -1,0 +1,116 @@
+name: security.txt
+
+# Checks, daily, the platform VM's security.txt files
+# (scripts/check-security-txt.mjs): the copies under
+# deployment/vm/caddy/static/ and what each site serves. Fails 45 days before
+# Expires, and when the VM serves a copy other than the repository's.
+#
+# All seven files expired on 21 March 2026 and nothing noticed until 29
+# November (#512). By RFC 9116 an expired file is not valid, so for eight
+# months the sites published no usable security contact.
+on:
+  schedule:
+    # 05:53 UTC, daily. Off the hour, like the other daily checks, because
+    # GitHub queues scheduled workflows at the top of it.
+    - cron: '53 5 * * *'
+  workflow_dispatch:
+  # So a change to the check or the files is exercised before it is merged.
+  # The issue step is skipped on a pull request; see its `if:`.
+  pull_request:
+    paths:
+      - '.github/workflows/security-txt.yml'
+      - 'scripts/check-security-txt.mjs'
+      - 'scripts/check-security-txt.test.mjs'
+      - 'deployment/vm/caddy/static/**/security.txt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Not "audit": that is zizmor.yml's required check, and required checks
+  # match by name (see dependency-audit.yml).
+  security-txt:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      # To open, update and close the tracking issue below. A scheduled run
+      # that only fails a job reports to an Actions page nobody opens.
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # An exact literal, like upstream-certs.yml; Renovate maintains it.
+          node-version: '24.22.3'
+
+      - name: Test the check script
+        run: node scripts/check-security-txt.test.mjs
+
+      - name: Check the security.txt files
+        id: check
+        env:
+          SECURITY_TXT_REPORT_FILE: ${{ runner.temp }}/security-txt.md
+        run: |
+          rc=0
+          node scripts/check-security-txt.mjs || rc=$?
+          # 0 every file fine, 1 one is not. Anything else means the check
+          # could not run, which is not a clean result either.
+          if [ "$rc" -gt 1 ]; then rc=2; fi
+          echo "status=$rc" >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the tracking issue
+        if: ${{ always() && github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ steps.check.outputs.status }}
+          TITLE: 'security.txt expiring, invalid or not deployed'
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPORT: ${{ runner.temp }}/security-txt.md
+        run: |
+          existing=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+            --jq "[.[] | select(.title == \"$TITLE\")] | .[0].number // empty")
+          {
+            echo "Opened by the daily security.txt check on $(date -u '+%Y-%m-%d %H:%M UTC')."
+            echo
+            echo "It fails when a file under \`deployment/vm/caddy/static/\` lacks Contact, Expires or Canonical,"
+            echo "expires within 45 days, or is not what the site serves. To renew: set a new Expires (less than"
+            echo "a year ahead) in every file, merge, and copy them to \`~/caddy/static/\` on the VM"
+            echo "(\`deployment/vm/caddy/README.md\`, \"Add security.txt file\")."
+            echo
+            cat "$REPORT" 2>/dev/null || echo '_The check produced no report; see the run._'
+            echo
+            echo "Run: $RUN_URL"
+          } > body.md
+          if [ "${STATUS:-2}" = "0" ]; then
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --body "Every security.txt is valid and deployed as of $(date -u '+%Y-%m-%d'), with at least 45 days left. Closing. Run: $RUN_URL"
+              gh issue close "$existing"
+              echo "Closed #$existing"
+            else
+              echo "Clean, and no open issue to close."
+            fi
+          else
+            if [ -n "$existing" ]; then
+              gh issue edit "$existing" --body-file body.md
+              echo "Updated #$existing"
+            else
+              gh issue create --title "$TITLE" --body-file body.md --label bug
+              echo "Opened a new issue"
+            fi
+          fi
+
+      # The expression goes through env rather than into the run block, the
+      # shape zizmor asks for.
+      - name: Fail when a file is expiring, invalid or not deployed
+        if: ${{ always() }}
+        env:
+          STATUS: ${{ steps.check.outputs.status }}
+        run: exit "${STATUS:-2}"

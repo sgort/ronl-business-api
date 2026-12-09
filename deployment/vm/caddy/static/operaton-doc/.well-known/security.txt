@@ -1,0 +1,4 @@
+Contact: mailto:info@open-regels.nl
+Expires: 2027-12-01T00:00:00.000Z
+Canonical: https://operaton-doc.open-regels.nl/.well-known/security.txt
+Preferred-Languages: nl, en

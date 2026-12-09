@@ -301,12 +301,21 @@ mkdir -p ~/caddy/static/cprmv/.well-known
 Then create the `security.txt` file:
 
 ```
-Contact: mailto:steven.gort@ictu.nl
-Expires: 2026-03-21T11:00:00.000Z
-Canonical: https://cprmv.open-regels.nl/.well-known/security.txt
-Encryption: https://cprmv.open-regels.nl/gpg.asc
+Contact: mailto:info@open-regels.nl
+Expires: 2027-12-01T00:00:00.000Z
+Canonical: https://operaton.open-regels.nl/.well-known/security.txt
 Preferred-Languages: nl, en
 ```
+
+The files in this repository, under `static/`, are the source: copy them to
+`~/caddy/static/` on the VM, one directory per Caddy `root`. Since #512 they
+name the role address `info@open-regels.nl`, are not signed, and carry no
+`Encryption` field. `Expires` must be less than a year ahead (RFC 9116).
+`.github/workflows/security-txt.yml` checks every file daily, against what the
+site serves too, and opens an issue 45 days before it expires or when the VM
+serves an older copy. The sites covered are the ones this VM serves: operaton,
+operaton-dev, operaton-doc, skosmos, keycloak and acc.keycloak. cprmv and
+nextcloud are no longer served from here, so their files were removed.
 
 Add the static files volume to the `docker-compose.yml`:
 
@@ -357,7 +366,8 @@ cprmv.open-regels.nl {
 }
 ```
 
-Signing the `security.txt` file is recommended
+Signing the `security.txt` file is recommended by RFC 9116. Until #512 these files were signed with a personal key; they are
+not any more, because a signature binds them to the person who holds it. The steps are kept for when a team key exists:
 
 1. Export your GPG public with `gpg --armor --export {your mail address here}` key and put it in `~/caddy/static/gpg.asc`
 2. Sign the file with: `gpg --clearsign ~/caddy/static/cprmv/.well-known/security.txt`
