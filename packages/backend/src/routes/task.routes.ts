@@ -6,6 +6,7 @@ import { operatonService } from '@services/operaton.service';
 import { edocsAuthorVariables, withoutEdocsAuthor } from '@services/edocs-author';
 import { edocsService } from '@services/edocs.service';
 import { checkTaskCompletion } from '@services/rip-documents/rip-documents.service';
+import { isLinkVariable } from '../rip-swimlane/linked-docs';
 import { createLogger } from '@utils/logger';
 import { sendProblem } from '@utils/problem';
 import { auditLog } from '@middleware/audit.middleware';
@@ -346,13 +347,19 @@ router.post('/:id/complete', async (req, res) => {
     // skip those checks, so it is dropped rather than stored.
     const sent: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(variables as Record<string, unknown>)) {
-      if (key.startsWith('linkedDoc_') || key.startsWith('linkedDocNumber_')) continue;
+      if (isLinkVariable(key)) continue;
       sent[key] = value;
     }
 
     // Linked documents, B+ figures and the kredietcheck must be complete
     // before the task may close (Infra-board documenten). A server check, not
     // only a disabled button: the API refuses as the UI does.
+    //
+    // A map's checklist is read as the eDOCS service account, not as the
+    // person (#498): the link route already checked the person's own access
+    // to the folder, and the gate learns only which checklist names are
+    // present, nothing it returns. A listing that fails counts every item
+    // as missing, so the completion is refused rather than let through.
     const documentCheck = await checkTaskCompletion(task, sent, edocsService);
     if (documentCheck.missing.length > 0) {
       auditLog(req, 'task.complete', 'failure', {

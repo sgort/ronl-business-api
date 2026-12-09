@@ -2079,12 +2079,15 @@ export class OperatonService {
   /** Open user tasks of one instance: which steps can act right now. */
   async getOpenTasksOfInstance(
     processInstanceId: string
-  ): Promise<Array<{ id: string; taskDefinitionKey: string; name: string }>> {
+  ): Promise<
+    Array<{ id: string; taskDefinitionKey: string; name: string; assignee?: string | null }>
+  > {
     const res = await this.client.get('/task', { params: { processInstanceId } });
     return (res.data as Task[]).map((t) => ({
       id: t.id,
       taskDefinitionKey: t.taskDefinitionKey,
       name: t.name,
+      assignee: t.assignee ?? null,
     }));
   }
 

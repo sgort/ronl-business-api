@@ -3080,6 +3080,12 @@ paths:
 
         Variables may be sent plain or wrapped; see `M2mVariableMap`.
 
+        **The document gate applies as on `/v1`** (#498): `linkedDoc_*` and
+        `linkedDocNumber_*` sent here are dropped, and a task whose linked
+        documents, figures, map checklist or kredietcheck are not complete is
+        refused with `422 LINKED_DOCUMENT_MISSING`. A map's checklist is read
+        as the eDOCS service account.
+
         Completing a task that is already completed answers **500**.
       parameters:
         - $ref: '#/components/parameters/TaskId'
@@ -3120,6 +3126,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/M2mForbidden'
+        '422':
+          description: |
+            `LINKED_DOCUMENT_MISSING`, as on `POST /task/{id}/complete`: the
+            `missing` extension member lists each item as
+            `{ slug, what, label }`. Nothing is completed.
+          $ref: '#/components/responses/Error'
         '500':
           description: |
             `TASK_COMPLETE_FAILED` — a missing required form field, a gateway
@@ -5735,6 +5747,12 @@ paths:
         status. The eDOCS version of a linked document is read live, as the
         person, when they have an eDOCS identity; otherwise it is null.
         `kredietChecks` gives each declared kredietcheck as it stands.
+
+        A person needs `caseworker`, `admin` or an Infra-board role
+        (`rip-*`, `infra-projectteam`, `infra-medewerker`), as on
+        `/workspace`, `/link` and `/upload` (#498). With `edocs=false`
+        no eDOCS access is checked at all: no role is asked for and no Entra
+        ID token is looked up.
       parameters:
         - name: instanceId
           in: path
@@ -5744,8 +5762,9 @@ paths:
           in: query
           required: false
           description: |
-            `false` skips every eDOCS read: versions are null and map
-            checklists unchecked. For lists of many instances.
+            `false` skips every eDOCS read, and the eDOCS access check with
+            it: versions are null and map checklists unchecked. For lists of
+            many instances.
           schema: { type: string, enum: ['true', 'false'] }
       responses:
         '200':
@@ -5858,7 +5877,8 @@ paths:
         Links a document -- or, for a map, a folder -- from the project's eDOCS
         workspace to a linked document (`ronl:linkedDocumentRef`) that an
         OPEN task of the instance declares. The caller must be in that task's
-        candidate groups. Sets `linkedDoc_<slug>` (a JSON record) and
+        candidate groups, or be the person it is assigned to -- the rule for
+        completing it. Sets `linkedDoc_<slug>` (a JSON record) and
         `linkedDocNumber_<slug>` (the eDOCS number) on the instance, and is
         audit-logged. Organisation-checked before anything else.
       parameters:
@@ -8030,6 +8050,9 @@ components:
         Refused before or by eDOCS. The codes:
 
         - **`FORBIDDEN`** -- a person without the `caseworker` or `admin` realm role.
+          On the RIP document routes (`/rip/instances/{instanceId}/documents`,
+          `/workspace`, `/link`, `/upload`) an Infra-board role (`rip-*`,
+          `infra-projectteam`, `infra-medewerker`) also admits (#498).
         - **`EDOCS_CLIENT_NOT_ALLOWED`** -- a machine client not on `EDOCS_ALLOWED_CLIENTS`.
         - **`EDOCS_USER_TOKEN_UNAVAILABLE`** -- a person with no Entra ID token
           (a Keycloak account, or signed in before tokens were stored).

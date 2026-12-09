@@ -8,6 +8,9 @@ import { OperatonVariable } from '@ronl/shared';
 import { toOperatonVariable } from '@utils/operaton-variables';
 import { RESERVED_PROCESS_VARIABLES } from '@auth/tenant-access';
 import { sendProblem } from '@utils/problem';
+import { edocsService } from '@services/edocs.service';
+import { checkTaskCompletion } from '@services/rip-documents/rip-documents.service';
+import { isLinkVariable } from '../rip-swimlane/linked-docs';
 
 const router = express.Router();
 const logger = createLogger('m2m-routes');
@@ -547,8 +550,39 @@ router.post('/task/:id/complete', async (req: Request, res: Response) => {
     return;
   }
 
+  // As /v1/task/{id}/complete (#498): link variables are written only by the
+  // link and upload routes, so any sent here are dropped; and the task's
+  // documents, figures and kredietcheck must be complete before it closes.
+  const sent: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(variables as Record<string, unknown>)) {
+    if (!isLinkVariable(key)) sent[key] = value;
+  }
+
   try {
-    await m2mOperatonService.completeTask(id, { variables: toOperatonVariables(variables) });
+    const task = await m2mOperatonService.getTask(id);
+    // A machine has no eDOCS identity of its own: the service account reads
+    // a linked map's checklist, as it does for every M2M eDOCS call.
+    const documentCheck = await checkTaskCompletion(task, sent, edocsService);
+    if (documentCheck.missing.length > 0) {
+      auditLog(req, 'task.complete.m2m', 'failure', {
+        taskId: id,
+        reason: 'LINKED_DOCUMENT_MISSING',
+        missing: documentCheck.missing.map((m) => `${m.slug}:${m.what}`),
+      });
+      return sendProblem(res, req, {
+        status: 422,
+        code: 'LINKED_DOCUMENT_MISSING',
+        detail: `Deze taak kan nog niet worden afgerond. Nog nodig: ${documentCheck.missing
+          .map((m) => m.label)
+          .join(', ')}.`,
+        extensions: { missing: documentCheck.missing },
+      });
+    }
+    // Figures and the projectkrediet as Long, and the kredietcheck suggestion
+    // as recomputed by the gate -- never as sent.
+    const operatonVariables = toOperatonVariables(sent);
+    Object.assign(operatonVariables, documentCheck.variables);
+    await m2mOperatonService.completeTask(id, { variables: operatonVariables });
     auditLog(req, 'task.complete.m2m', 'success', { taskId: id });
     res.json({ success: true, data: { taskId: id, completed: true } });
   } catch (error) {
