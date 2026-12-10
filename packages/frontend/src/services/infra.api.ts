@@ -149,17 +149,13 @@ export const useRipPhaseCompleted = (phaseCode: string | null) =>
  * Running instances across every modelled phase, tagged with the phase each
  * row belongs to.
  *
- * One phase failing does not blank the others — the portfolio showing R2.1's
- * projects is strictly better than showing none because R2.2's request timed
- * out. That property now lives entirely on the backend: GET
- * /v1/rip/phases/active fans out to every modelled phase itself
- * (rip.routes.ts), omits a phase that rejects, tags every surviving row with
- * `phaseCode` and only answers non-2xx when every phase failed. This used to
- * be twelve requests issued from here, one per phase, each wrapped in its own
- * `.catch` to keep a single failure from rejecting the whole `Promise.all` —
- * see rip.routes.test.ts's "omits a failing phase rather than blanking the
- * rest of the aggregate" for the property's new home. The rows the backend
- * returns are already `RipPhaseInstanceRow`s, so nothing here reshapes them.
+ * GET /v1/rip/phases/active answers for every modelled phase with one
+ * engine query (rip.routes.ts, operatonService.getRipPhaseLists) and tags
+ * every row with `phaseCode`. It succeeds or fails as a whole: per-phase
+ * queries, which could fail one at a time, queued for seconds in the engine's
+ * database (10 Dec 2026, #423). This used to be twelve requests issued from
+ * here, one per phase. The rows the backend returns are already
+ * `RipPhaseInstanceRow`s, so nothing here reshapes them.
  */
 async function fetchActiveAcrossPhases(): Promise<{
   success: boolean;

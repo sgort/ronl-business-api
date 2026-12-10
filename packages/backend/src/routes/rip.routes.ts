@@ -80,20 +80,15 @@ function resolvePhaseKey(code: string, req: Request, res: Response): string | nu
  * three, so Express's own routing already keeps them apart (see the "not
  * swallowed" test in rip.routes.test.ts, which pins this for all four).
  *
- * One phase failing must not blank the rest: each modelled phase is fetched
- * independently via Promise.allSettled, a rejection is logged and that
- * phase's rows are simply omitted, and the response still succeeds as long
- * as at least one phase came back. Only a total failure (every modelled
- * phase rejected) answers 500 -- mirroring the frontend's own
- * fetchActiveAcrossPhases, which today does the fan-out and per-request
- * catch itself (infra.api.ts) and reports success iff at least one phase
- * succeeded.
+ * One engine query covers every phase (operatonService.getRipPhaseLists),
+ * not one per phase: twelve per-phase queries per list, two lists per board
+ * load, queued for seconds in the engine's database (10 Dec 2026, #423). So
+ * the list now succeeds or fails as a whole -- a failure answers 500 -- where
+ * it used to leave out a failing phase. Rows come grouped in catalogue order,
+ * in the engine's order within a phase, as the per-phase fan-out returned
+ * them.
  */
 function phaseAggregate(state: 'active' | 'completed') {
-  const list =
-    state === 'active'
-      ? (key: string, tenantId: string) => operatonService.getRipPhaseActiveList(key, tenantId)
-      : (key: string, tenantId: string) => operatonService.getRipPhaseCompletedList(key, tenantId);
   const failCode =
     state === 'active' ? 'RIP_ACTIVE_AGGREGATE_FAILED' : 'RIP_COMPLETED_AGGREGATE_FAILED';
   return async (req: Request, res: Response) => {
@@ -105,38 +100,29 @@ function phaseAggregate(state: 'active' | 'completed') {
       });
     }
     const tenantId = req.user.tenantId;
-    // No filter since #85 — every phase carries a process-definition key, so the
-    // type predicate that used to narrow this list has nothing left to narrow.
-    const settled = await Promise.allSettled(
-      RIP_PHASE_KEYS.map((p) => list(p.processDefinitionKey, tenantId))
-    );
-    const rows: Array<Record<string, unknown> & { phaseCode: string }> = [];
-    let anySucceeded = false;
-    settled.forEach((result, i) => {
-      if (result.status === 'fulfilled') {
-        anySucceeded = true;
-        for (const instance of result.value) {
-          rows.push({ ...instance, phaseCode: RIP_PHASE_KEYS[i].code });
+    try {
+      const found = await operatonService.getRipPhaseLists(modelledKeys(), tenantId, state);
+      const rows: Array<Record<string, unknown> & { phaseCode: string }> = [];
+      // No filter since #85: every phase carries a process-definition key.
+      for (const phase of RIP_PHASE_KEYS) {
+        for (const { processDefinitionKey, ...instance } of found) {
+          if (processDefinitionKey === phase.processDefinitionKey) {
+            rows.push({ ...instance, phaseCode: phase.code });
+          }
         }
-      } else {
-        logger.error(`Failed to list ${state} RIP phase instances for the aggregate`, {
-          phaseCode: RIP_PHASE_KEYS[i].code,
-          tenantId,
-          error:
-            result.reason instanceof Error
-              ? result.reason.message
-              : String(result.reason ?? 'Unknown error'),
-        });
       }
-    });
-    if (!anySucceeded) {
-      return sendProblem(res, req, {
+      res.json({ success: true, data: rows });
+    } catch (error) {
+      logger.error(`Failed to list ${state} RIP phase instances for the aggregate`, {
+        tenantId,
+        error: error instanceof Error ? error.message : String(error ?? 'Unknown error'),
+      });
+      sendProblem(res, req, {
         status: 500,
         code: failCode,
-        detail: `Failed to retrieve ${state} RIP phase instances for any modelled phase`,
+        detail: `Failed to retrieve ${state} RIP phase instances`,
       });
     }
-    res.json({ success: true, data: rows });
   };
 }
 

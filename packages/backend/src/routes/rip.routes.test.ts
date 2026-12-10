@@ -34,6 +34,7 @@ jest.mock('@services/operaton.service', () => ({
   operatonService: {
     getRipPhaseActiveList: jest.fn(),
     getRipPhaseCompletedList: jest.fn(),
+    getRipPhaseLists: jest.fn(),
     getRipInstanceDocuments: jest.fn(),
     getDeployedProcessKeys: jest.fn(),
     getPhaseInstanceCounts: jest.fn(),
@@ -138,6 +139,7 @@ const MODELLED_KEYS = RIP_PHASE_KEYS.map((p) => p.processDefinitionKey);
 const svc = operatonService as unknown as {
   getRipPhaseActiveList: jest.Mock;
   getRipPhaseCompletedList: jest.Mock;
+  getRipPhaseLists: jest.Mock;
   getRipInstanceDocuments: jest.Mock;
   getDeployedProcessKeys: jest.Mock;
   getPhaseInstanceCounts: jest.Mock;
@@ -246,7 +248,7 @@ describe('lists', () => {
     // load-bearing enough to pin.
     svc.getDeployedProcessKeys.mockResolvedValue([]);
     svc.getPhaseInstanceCounts.mockResolvedValue({});
-    svc.getRipPhaseActiveList.mockResolvedValue([]);
+    svc.getRipPhaseLists.mockResolvedValue([]);
     expect((await auth(request(app).get('/v1/rip/phases/deployment-status'))).status).toBe(200);
     expect((await auth(request(app).get('/v1/rip/phases/counts'))).status).toBe(200);
     const activeRes = await auth(request(app).get('/v1/rip/phases/active'));
@@ -274,37 +276,44 @@ describe('GET /phases/active', () => {
     expectToMatchOperation(res, 'get', '/rip/phases/active');
   });
 
-  it('aggregates active instances across every modelled phase, tagging each row with its phaseCode', async () => {
-    svc.getRipPhaseActiveList.mockImplementation((key: string) =>
-      Promise.resolve(key === 'RipR21Process' ? [ripInstance()] : [])
-    );
+  it('asks once for every modelled phase and tags each row with its phaseCode', async () => {
+    svc.getRipPhaseLists.mockResolvedValue([
+      ripInstance({ processDefinitionKey: 'RipR21Process' }),
+    ]);
     const res = await auth(request(app).get('/v1/rip/phases/active'));
     expect(res.status).toBe(200);
     expectToMatchOperation(res, 'get', '/rip/phases/active');
     expect(res.body.success).toBe(true);
     expect(res.body.data).toEqual([ripInstance({ phaseCode: 'R2.1' })]);
-    expect(svc.getRipPhaseActiveList).toHaveBeenCalledTimes(MODELLED_KEYS.length);
-    expect(svc.getRipPhaseActiveList).toHaveBeenCalledWith('RipR21Process', 'flevoland');
-    expect(svc.getRipPhaseActiveList).toHaveBeenCalledWith('RipR22Process', 'flevoland');
+    expect(svc.getRipPhaseLists).toHaveBeenCalledTimes(1);
+    expect(svc.getRipPhaseLists).toHaveBeenCalledWith(MODELLED_KEYS, 'flevoland', 'active');
+    expect(svc.getRipPhaseActiveList).not.toHaveBeenCalled();
   });
 
-  it('omits a failing phase rather than blanking the rest of the aggregate', async () => {
-    svc.getRipPhaseActiveList.mockImplementation((key: string) => {
-      if (key === 'RipR22Process') return Promise.reject('socket hang up'); // non-Error rejection
-      return Promise.resolve(key === 'RipR21Process' ? [ripInstance()] : []);
-    });
+  it('orders the rows by phase, keeping the engine order within a phase', async () => {
+    svc.getRipPhaseLists.mockResolvedValue([
+      ripInstance({ id: 'a', processDefinitionKey: 'RipR22Process' }),
+      ripInstance({ id: 'b', processDefinitionKey: 'RipR21Process' }),
+      ripInstance({ id: 'c', processDefinitionKey: 'RipR22Process' }),
+      ripInstance({ id: 'd', processDefinitionKey: 'RipR21Process' }),
+    ]);
     const res = await auth(request(app).get('/v1/rip/phases/active'));
-    expect(res.status).toBe(200);
-    expectToMatchOperation(res, 'get', '/rip/phases/active');
-    expect(res.body.success).toBe(true);
-    expect(res.body.data).toEqual([ripInstance({ phaseCode: 'R2.1' })]);
     expect(
-      (res.body.data as Array<{ phaseCode: string }>).some((r) => r.phaseCode === 'R2.2')
-    ).toBe(false);
+      (res.body.data as Array<{ id: string; phaseCode: string }>).map((r) => r.id + r.phaseCode)
+    ).toEqual(['bR2.1', 'dR2.1', 'aR2.2', 'cR2.2']);
   });
 
-  it('500s with RIP_ACTIVE_AGGREGATE_FAILED when every modelled phase fails', async () => {
-    svc.getRipPhaseActiveList.mockRejectedValue(new Error('boom'));
+  it('leaves out a row of a key the catalogue does not model', async () => {
+    svc.getRipPhaseLists.mockResolvedValue([
+      ripInstance({ processDefinitionKey: 'NotARipProcess' }),
+    ]);
+    const res = await auth(request(app).get('/v1/rip/phases/active'));
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual([]);
+  });
+
+  it('500s with RIP_ACTIVE_AGGREGATE_FAILED when Operaton fails', async () => {
+    svc.getRipPhaseLists.mockRejectedValue(new Error('boom'));
     const res = await auth(request(app).get('/v1/rip/phases/active'));
     expect(res.status).toBe(500);
     expectToMatchOperation(res, 'get', '/rip/phases/active');
@@ -322,39 +331,26 @@ describe('GET /phases/completed', () => {
     expectToMatchOperation(res, 'get', '/rip/phases/completed');
   });
 
-  it('aggregates completed instances across every modelled phase, tagging each row with its phaseCode', async () => {
-    svc.getRipPhaseCompletedList.mockImplementation((key: string) =>
-      Promise.resolve(key === 'RipR21Process' ? [completed()] : [])
-    );
+  it('asks once for every modelled phase and tags each row with its phaseCode', async () => {
+    svc.getRipPhaseLists.mockResolvedValue([completed({ processDefinitionKey: 'RipR21Process' })]);
     const res = await auth(request(app).get('/v1/rip/phases/completed'));
     expect(res.status).toBe(200);
     expectToMatchOperation(res, 'get', '/rip/phases/completed');
     expect(res.body.data).toEqual([completed({ phaseCode: 'R2.1' })]);
-    expect(svc.getRipPhaseCompletedList).toHaveBeenCalledTimes(MODELLED_KEYS.length);
-    expect(svc.getRipPhaseCompletedList).toHaveBeenCalledWith('RipR22Process', 'flevoland');
-    expect(svc.getRipPhaseActiveList).not.toHaveBeenCalled();
+    expect(svc.getRipPhaseLists).toHaveBeenCalledWith(MODELLED_KEYS, 'flevoland', 'completed');
+    expect(svc.getRipPhaseCompletedList).not.toHaveBeenCalled();
   });
 
   it('is not swallowed by /phases/:code/completed', async () => {
-    svc.getRipPhaseCompletedList.mockResolvedValue([]);
+    svc.getRipPhaseLists.mockResolvedValue([]);
     const res = await auth(request(app).get('/v1/rip/phases/completed'));
     expect(res.status).toBe(200);
     expect(res.body.code).toBeUndefined();
     expect(res.body.data).toEqual([]);
   });
 
-  it('omits a failing phase rather than blanking the rest of the aggregate', async () => {
-    svc.getRipPhaseCompletedList.mockImplementation((key: string) => {
-      if (key === 'RipR22Process') return Promise.reject('socket hang up');
-      return Promise.resolve(key === 'RipR21Process' ? [completed()] : []);
-    });
-    const res = await auth(request(app).get('/v1/rip/phases/completed'));
-    expect(res.status).toBe(200);
-    expect(res.body.data).toEqual([completed({ phaseCode: 'R2.1' })]);
-  });
-
-  it('500s with RIP_COMPLETED_AGGREGATE_FAILED when every modelled phase fails', async () => {
-    svc.getRipPhaseCompletedList.mockRejectedValue(new Error('boom'));
+  it('500s with RIP_COMPLETED_AGGREGATE_FAILED when Operaton fails, whatever it throws', async () => {
+    svc.getRipPhaseLists.mockRejectedValue('socket hang up');
     const res = await auth(request(app).get('/v1/rip/phases/completed'));
     expect(res.status).toBe(500);
     expectToMatchOperation(res, 'get', '/rip/phases/completed');

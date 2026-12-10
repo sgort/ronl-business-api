@@ -5510,8 +5510,8 @@ paths:
       tags: [RIP]
       summary: Completed instances across every RIP phase
       description: |
-        Each row is tagged with its `phaseCode`. A phase whose query fails is
-        left out; the call fails only when every phase does. The portfolio
+        Each row is tagged with its `phaseCode`. One engine query covers every
+        phase, so the call succeeds or fails as a whole. The portfolio
         uses it to show projects that finished a phase while the next one has
         not been started.
       responses:
