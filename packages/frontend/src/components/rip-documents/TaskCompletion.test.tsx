@@ -351,6 +351,41 @@ describe('TaskCompletion — a B document', () => {
       await waitFor(() => expect(api.rip.uploadDocument).toHaveBeenCalled());
     });
 
+    // An upload here used to change nothing on screen, so it was repeated and
+    // left a second, unlinked copy in eDOCS.
+    it('shows the document an upload linked, by its eDOCS name and number', async () => {
+      serve([
+        doc({
+          status: 'linked',
+          edocs: {
+            documentId: '3350405',
+            documentNumber: '3350405',
+            name: 'P-1 — PSU-presentatie — Testproject',
+            version: '1',
+            modified: '2026-12-10 08:31:46 UTC',
+            uploadedVia: 'ronl',
+            inWorkspace: false,
+          },
+        }),
+      ]);
+      noWorkspace();
+      renderTask();
+      await screen.findByText('Dit project heeft nog geen eDOCS-projectmap.');
+      expect(screen.getByText('P-1 — PSU-presentatie — Testproject')).toBeInTheDocument();
+      expect(screen.getByText('3350405')).toBeInTheDocument();
+      expect(screen.getByText('Geüpload naar eDOCS, niet in de projectmap')).toBeInTheDocument();
+    });
+
+    it('shows no linked document before anything is linked', async () => {
+      serve([doc()]);
+      noWorkspace();
+      renderTask();
+      await screen.findByText('Dit project heeft nog geen eDOCS-projectmap.');
+      expect(
+        screen.queryByText(/Gekoppeld document|niet in de projectmap$/)
+      ).not.toBeInTheDocument();
+    });
+
     it('offers no upload when uploads go straight into the projectmap', async () => {
       serve([doc()], { uploadTarget: 'workspace' });
       noWorkspace();
