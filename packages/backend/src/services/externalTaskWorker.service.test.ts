@@ -110,18 +110,44 @@ describe('handleProjectmap (R2.1 Aanmaken projectmap eDOCS)', () => {
     });
   });
 
-  it('completes without a workspace when eDOCS fails, recording why', async () => {
+  it('completes without a workspace when the search fails, recording why', async () => {
     mockEnsure.mockRejectedValue(new Error('Request failed with status code 500'));
     expect(await run({ projectNumber: 'P-1', projectName: 'Proj' })).toEqual({
       edocsWorkspaceId: { value: '', type: 'String' },
       edocsWorkspaceCreated: { value: false, type: 'Boolean' },
-      edocsWorkspaceError: { value: 'Request failed with status code 500', type: 'String' },
+      edocsWorkspaceError: {
+        value: 'Projectmap zoeken in eDOCS mislukt: Request failed with status code 500',
+        type: 'String',
+      },
     });
+  });
+
+  it('says the projectmap was not found and eDOCS refused to create it', async () => {
+    mockEnsure.mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 500'), {
+        code: 'EDOCS_WORKSPACE_CREATE_REFUSED',
+        status: 500,
+      })
+    );
+    expect((await run({ projectNumber: 'P-1' })).edocsWorkspaceError.value).toBe(
+      'Geen projectmap gevonden voor P-1; eDOCS weigerde er een aan te maken (HTTP 500).'
+    );
+  });
+
+  it('leaves the status out when eDOCS gave none', async () => {
+    mockEnsure.mockRejectedValue(
+      Object.assign(new Error('timeout'), { code: 'EDOCS_WORKSPACE_CREATE_REFUSED' })
+    );
+    expect((await run({ projectNumber: 'P-1' })).edocsWorkspaceError.value).toBe(
+      'Geen projectmap gevonden voor P-1; eDOCS weigerde er een aan te maken.'
+    );
   });
 
   it('records a non-Error failure as text', async () => {
     mockEnsure.mockRejectedValue('socket hang up');
-    expect((await run({ projectNumber: 'P-1' })).edocsWorkspaceError.value).toBe('socket hang up');
+    expect((await run({ projectNumber: 'P-1' })).edocsWorkspaceError.value).toBe(
+      'Projectmap zoeken in eDOCS mislukt: socket hang up'
+    );
   });
 
   it('names the project after its number when it has no name yet', async () => {

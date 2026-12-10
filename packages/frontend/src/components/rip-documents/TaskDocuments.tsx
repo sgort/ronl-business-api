@@ -257,6 +257,26 @@ export default function TaskDocuments({ task, formData, serverMissing, onState }
         const rows = (workspace ?? []).filter((i) => i.isFolder === d.map);
         const current = d.edocs;
         const currentInList = !!current && rows.some((r) => r.id === current.documentId);
+        // The linked document as eDOCS knows it. Inside the projectmap list
+        // when the map does not already show it, and on its own when there is
+        // no list: an upload without a projectmap is linked all the same, and
+        // without this row it changed nothing on screen.
+        const linkedRow = current && (
+          <label className="ripdoc-ws-row on">
+            <input type="radio" name={`ripdoc-pick-${d.slug}`} checked readOnly />
+            <span className="n">
+              {current.name ?? 'Gekoppeld document'}
+              {current.uploadedVia === 'ronl' && current.inWorkspace === false && (
+                <span className="ripdoc-sub-note">Geüpload naar eDOCS, niet in de projectmap</span>
+              )}
+            </span>
+            <span className="m mono">{current.documentNumber}</span>
+            <span className="m">
+              {current.version ? `v${current.version}` : ''}
+              {current.modified ? ` · ${shortDate(current.modified)}` : ''}
+            </span>
+          </label>
+        );
         return (
           <div className="ripdoc-doc" key={d.slug}>
             <h4>
@@ -271,32 +291,18 @@ export default function TaskDocuments({ task, formData, serverMissing, onState }
             )}
 
             {workspaceError ? (
-              <p className="ripdoc-error" role="alert">
-                {workspaceError}
-              </p>
+              <>
+                <p className="ripdoc-error" role="alert">
+                  {workspaceError}
+                </p>
+                {linkedRow && <div className="ripdoc-ws">{linkedRow}</div>}
+              </>
             ) : workspace === null ? (
               <p className="ripdoc-note">Projectmap laden…</p>
             ) : (
               <fieldset className="ripdoc-ws" disabled={busy === d.slug}>
                 <legend>{d.map ? 'Map kiezen' : 'Kiezen'} uit de projectmap in eDOCS</legend>
-                {current && !currentInList && (
-                  <label className="ripdoc-ws-row on">
-                    <input type="radio" name={`ripdoc-pick-${d.slug}`} checked readOnly />
-                    <span className="n">
-                      {current.name ?? 'Gekoppeld document'}
-                      {current.uploadedVia === 'ronl' && current.inWorkspace === false && (
-                        <span className="ripdoc-sub-note">
-                          Geüpload naar eDOCS, niet in de projectmap
-                        </span>
-                      )}
-                    </span>
-                    <span className="m mono">{current.documentNumber}</span>
-                    <span className="m">
-                      {current.version ? `v${current.version}` : ''}
-                      {current.modified ? ` · ${shortDate(current.modified)}` : ''}
-                    </span>
-                  </label>
-                )}
+                {current && !currentInList && linkedRow}
                 {rows.length === 0 && !current && (
                   <div className="ripdoc-up">
                     <button type="button" className="ripdoc-btn" onClick={reloadWorkspace}>

@@ -107,6 +107,24 @@ export class EdocsAccessDeniedError extends Error {
   }
 }
 
+/**
+ * eDOCS found no workspace for the project and refused to create one. The DM
+ * server answers every POST /workspaces with a 500 (confirmed on the test
+ * library, 24 Nov 2026), so this is the usual outcome for a project without a
+ * projectmap. A failing search is not this error: it stays the request's own.
+ */
+export class EdocsWorkspaceCreateError extends Error {
+  readonly code = 'EDOCS_WORKSPACE_CREATE_REFUSED';
+  constructor(
+    readonly projectNumber: string,
+    readonly status: number | undefined,
+    message: string
+  ) {
+    super(message);
+    this.name = 'EdocsWorkspaceCreateError';
+  }
+}
+
 interface EdocsSession {
   /** "X-DM-DST=…; X-DM-CSRF-TOKEN=…" */
   cookies: string;
@@ -560,43 +578,68 @@ export class EdocsService {
       };
     }
 
-    return this.withAuth(async () => {
-      const workspaceName = `${projectNumber} — ${projectName}`;
-
-      const existing = await this.searchWorkspace(projectNumber);
-      if (existing) {
-        logger.info('Found existing eDOCS workspace', {
-          projectNumber,
-          workspaceId: existing.id,
+    // Which step failed decides what the caller can say. The error is wrapped
+    // only after withAuth: inside it, an expired session must still read as one.
+    let creating = false;
+    try {
+      return await this.withAuth(async () => {
+        creating = false;
+        return this.findOrCreateWorkspace(projectNumber, projectName, () => {
+          creating = true;
         });
-        return { workspaceId: existing.id, workspaceName: existing.DOCNAME, created: false };
-      }
-
-      logger.info('Creating new eDOCS workspace', { workspaceName });
-      const createResponse = await this.client.post(
-        'workspaces',
-        {
-          data: {
-            DOCNAME: workspaceName,
-            ...this.authorFields(),
-          },
-        },
-        { params: { library: config.edocs.library } }
+      });
+    } catch (error) {
+      if (!creating) throw error;
+      const status = (error as { response?: { status?: number } }).response?.status;
+      throw new EdocsWorkspaceCreateError(
+        projectNumber,
+        status,
+        error instanceof Error ? error.message : String(error)
       );
+    }
+  }
 
-      // Unverified: POST /workspaces still 500s server-side (see EDOCS-GO-LIVE.md
-      // Known issues), so the success shape has never been observed live. The
-      // `data.list[0].id` fallback matches the confirmed flat-list pattern used
-      // by both the search above and document creation; kept alongside the
-      // original guesses in case the real shape differs once that 500 is fixed.
-      const newWorkspaceId: string =
-        createResponse.data?.data?.list?.[0]?.id ??
-        createResponse.data?.data?.id ??
-        createResponse.data?.id;
+  private async findOrCreateWorkspace(
+    projectNumber: string,
+    projectName: string,
+    onCreate: () => void
+  ): Promise<EdocsWorkspaceResult> {
+    const workspaceName = `${projectNumber} — ${projectName}`;
 
-      logger.info('eDOCS workspace created', { workspaceName, newWorkspaceId });
-      return { workspaceId: newWorkspaceId, workspaceName, created: true };
-    });
+    const existing = await this.searchWorkspace(projectNumber);
+    if (existing) {
+      logger.info('Found existing eDOCS workspace', {
+        projectNumber,
+        workspaceId: existing.id,
+      });
+      return { workspaceId: existing.id, workspaceName: existing.DOCNAME, created: false };
+    }
+
+    logger.info('Creating new eDOCS workspace', { workspaceName });
+    onCreate();
+    const createResponse = await this.client.post(
+      'workspaces',
+      {
+        data: {
+          DOCNAME: workspaceName,
+          ...this.authorFields(),
+        },
+      },
+      { params: { library: config.edocs.library } }
+    );
+
+    // Unverified: POST /workspaces still 500s server-side (see EDOCS-GO-LIVE.md
+    // Known issues), so the success shape has never been observed live. The
+    // `data.list[0].id` fallback matches the confirmed flat-list pattern used
+    // by both the search above and document creation; kept alongside the
+    // original guesses in case the real shape differs once that 500 is fixed.
+    const newWorkspaceId: string =
+      createResponse.data?.data?.list?.[0]?.id ??
+      createResponse.data?.data?.id ??
+      createResponse.data?.id;
+
+    logger.info('eDOCS workspace created', { workspaceName, newWorkspaceId });
+    return { workspaceId: newWorkspaceId, workspaceName, created: true };
   }
 
   // ─── Documents ───────────────────────────────────────────────────────────────
