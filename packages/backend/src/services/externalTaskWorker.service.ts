@@ -90,6 +90,21 @@ interface FetchAndLockRequest {
  *
  * Start via start() during server startup. Stop via stop() on SIGTERM/SIGINT.
  */
+/**
+ * Why the R2.1 step found no projectmap, as the instance records it in
+ * edocsWorkspaceError. A refused create (EdocsWorkspaceCreateError, matched by
+ * its code) means the search worked and found nothing; anything else is the
+ * search itself failing.
+ */
+function projectmapFailureReason(error: unknown, projectNumber: string, message: string): string {
+  const e = error as { code?: string; status?: number } | null;
+  if (e?.code === 'EDOCS_WORKSPACE_CREATE_REFUSED') {
+    const status = typeof e.status === 'number' ? ` (HTTP ${e.status})` : '';
+    return `Geen projectmap gevonden voor ${projectNumber}; eDOCS weigerde er een aan te maken${status}.`;
+  }
+  return `Projectmap zoeken in eDOCS mislukt: ${message}`;
+}
+
 export class ExternalTaskWorker {
   private readonly workerId = `ronl-worker-${process.pid}`;
   private readonly operatonBaseUrl: string;
@@ -331,7 +346,7 @@ export class ExternalTaskWorker {
         projectNumber,
         error: message,
       });
-      return none(message.slice(0, 500));
+      return none(projectmapFailureReason(error, projectNumber, message).slice(0, 500));
     }
   }
 

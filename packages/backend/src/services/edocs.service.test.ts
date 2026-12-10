@@ -52,6 +52,7 @@ import { ReauthRequiredError, UserTokenUnavailableError } from '@auth/entra-toke
 import {
   attributedDocName,
   EdocsAccessDeniedError,
+  EdocsWorkspaceCreateError,
   EdocsService,
   EdocsSessionStore,
   lookupEdocsUserId,
@@ -315,6 +316,40 @@ describe('EdocsService — live mode', () => {
       const createCall = mockClient.post.mock.calls[1];
       expect(createCall[0]).toBe('workspaces');
       expect(createCall[1].data.DOCNAME).toBe('P-002 — Project Two');
+    });
+
+    it('a refused create is an EdocsWorkspaceCreateError carrying the HTTP status', async () => {
+      mockClient.post.mockResolvedValueOnce(connectResponse).mockRejectedValueOnce(
+        Object.assign(new Error('Request failed with status code 500'), {
+          isAxiosError: true,
+          response: { status: 500, data: {} },
+        })
+      );
+      mockClient.get.mockResolvedValueOnce({ data: { data: { list: [] } } });
+
+      const err = await svc.ensureWorkspace('P-005', 'Five').catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(EdocsWorkspaceCreateError);
+      expect(err).toMatchObject({
+        code: 'EDOCS_WORKSPACE_CREATE_REFUSED',
+        status: 500,
+        projectNumber: 'P-005',
+      });
+    });
+
+    it('a failing search stays an ordinary error', async () => {
+      mockClient.post.mockResolvedValueOnce(connectResponse);
+      mockClient.get.mockRejectedValueOnce(
+        Object.assign(new Error('Request failed with status code 502'), {
+          isAxiosError: true,
+          response: { status: 502, data: {} },
+        })
+      );
+
+      const err = await svc.ensureWorkspace('P-006', 'Six').catch((e: unknown) => e);
+
+      expect(err).not.toBeInstanceOf(EdocsWorkspaceCreateError);
+      expect((err as Error).message).toBe('Request failed with status code 502');
     });
 
     it('reads the new id from the flat list shape when the server returns one', async () => {
