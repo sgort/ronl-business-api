@@ -74,6 +74,22 @@ export function besluitUitkomst(values: Record<string, unknown>): string | null 
 /**
  * Service for interacting with Operaton BPMN Engine
  */
+/** The variables a RIP phase list shows of each instance. */
+const RIP_LIST_VARIABLES = ['projectNumber', 'projectName', 'edocsWorkspaceId', 'leadRole'];
+
+/** One instance on a RIP phase list; endTime only on a completed list. */
+export interface RipPhaseRow {
+  id: string;
+  businessKey: string | null;
+  startTime: string;
+  endTime?: string;
+  processDefinitionKey: string;
+  projectNumber: string;
+  projectName: string;
+  edocsWorkspaceId: string;
+  leadRole: string;
+}
+
 export class OperatonService {
   private client: AxiosInstance;
 
@@ -1884,65 +1900,83 @@ export class OperatonService {
   }
 
   /**
-   * List active (unfinished) instances of one RIP phase process for a
-   * municipality, enriched with projectNumber, projectName, edocsWorkspaceId.
+   * Active (unfinished) or completed (finished) instances of the given RIP
+   * phase processes for a municipality, enriched with projectNumber,
+   * projectName, edocsWorkspaceId and leadRole. Each row carries its
+   * processDefinitionKey, so a caller asking for several phases can tell them
+   * apart.
+   *
+   * Two engine calls however many phases are asked for: one history query over
+   * every key (processDefinitionKeyIn), then one variable query for only the
+   * four names the rows show. One query per phase made an Infra-board load send
+   * two dozen variable-joining queries at once, which the engine's database
+   * queued for seconds (10 Dec 2026, #423).
    *
    * businessKey identifies the project's whole journey rather than one
    * instance: R2.1 mints it and every later phase started for that project
    * inherits it. It is what lets the board tell whether a project has already
-   * started the next phase.
-   * The caller resolves the phase code to its process-definition key via
-   * RIP_PHASE_KEYS -- this method takes the key, not the code.
+   * started the next phase. Active rows come newest started first, completed
+   * rows newest finished first.
    */
-  async getRipPhaseActiveList(
-    processDefinitionKey: string,
-    tenantId: string
-  ): Promise<
-    {
+  async getRipPhaseLists(
+    processDefinitionKeys: string[],
+    tenantId: string,
+    state: 'active' | 'completed'
+  ): Promise<RipPhaseRow[]> {
+    if (processDefinitionKeys.length === 0) return [];
+    const instancesRes = await this.client.post('/history/process-instance', {
+      processDefinitionKeyIn: processDefinitionKeys,
+      ...(state === 'active' ? { unfinished: true } : { finished: true }),
+      variables: [{ name: 'municipality', operator: 'eq', value: tenantId }],
+      sorting: [{ sortBy: state === 'active' ? 'startTime' : 'endTime', sortOrder: 'desc' }],
+    });
+    const instances: Array<{
       id: string;
       businessKey: string | null;
       startTime: string;
-      projectNumber: string;
-      projectName: string;
-      edocsWorkspaceId: string;
-      leadRole: string;
-    }[]
-  > {
-    const instancesRes = await this.client.post('/history/process-instance', {
-      processDefinitionKey,
-      unfinished: true,
-      variables: [{ name: 'municipality', operator: 'eq', value: tenantId }],
-      sorting: [{ sortBy: 'startTime', sortOrder: 'desc' }],
-    });
-
-    const instances: Array<{ id: string; businessKey: string | null; startTime: string }> =
-      instancesRes.data;
+      endTime?: string;
+      processDefinitionKey: string;
+    }> = instancesRes.data;
     if (instances.length === 0) return [];
 
-    const ids = instances.map((i) => i.id).join(',');
-    const varsRes = await this.getHistoryVariables({ processInstanceIdIn: ids });
-
+    const varsRes = await this.client.post('/history/variable-instance', {
+      processInstanceIdIn: instances.map((i) => i.id),
+      variableNameIn: RIP_LIST_VARIABLES,
+    });
     const varMap: Record<string, Record<string, string>> = {};
     for (const v of varsRes.data as { processInstanceId: string; name: string; value: unknown }[]) {
-      if (!['projectNumber', 'projectName', 'edocsWorkspaceId', 'leadRole'].includes(v.name))
-        continue;
-      if (!varMap[v.processInstanceId]) varMap[v.processInstanceId] = {};
-      varMap[v.processInstanceId][v.name] = String(v.value ?? '');
+      (varMap[v.processInstanceId] ??= {})[v.name] = String(v.value ?? '');
     }
 
     return instances.map((i) => ({
       id: i.id,
       businessKey: i.businessKey ?? null,
       startTime: i.startTime,
+      ...(state === 'completed' ? { endTime: i.endTime ?? '' } : {}),
+      processDefinitionKey: i.processDefinitionKey,
       // Empty, not a placeholder: naming a nameless project is the UI's job,
       // and an R2.1 instance has no name until its intake form is submitted.
       projectNumber: varMap[i.id]?.projectNumber ?? '',
       projectName: varMap[i.id]?.projectName ?? '',
       edocsWorkspaceId: varMap[i.id]?.edocsWorkspaceId ?? '—',
       // Ownership signal (B): the process's declared lead role. Empty when the
-      // instance predates the leadRole contract — the frontend defaults it.
+      // instance predates the leadRole contract — the frontend defaults it. A
+      // finished phase waiting for its successor still sits on the portfolio,
+      // filtered by this role too.
       leadRole: varMap[i.id]?.leadRole ?? '',
     }));
+  }
+
+  /**
+   * Active instances of one RIP phase process. Takes the process-definition
+   * key, not the phase code; the caller resolves it via RIP_PHASE_KEYS.
+   */
+  async getRipPhaseActiveList(
+    processDefinitionKey: string,
+    tenantId: string
+  ): Promise<Omit<RipPhaseRow, 'processDefinitionKey' | 'endTime'>[]> {
+    const rows = await this.getRipPhaseLists([processDefinitionKey], tenantId, 'active');
+    return rows.map(({ processDefinitionKey: _key, ...row }) => row);
   }
 
   /**
@@ -2115,63 +2149,17 @@ export class OperatonService {
   }
 
   /**
-   * List completed (finished) instances of one RIP phase process for a
-   * municipality. Takes the process-definition key, not the phase code.
+   * Completed instances of one RIP phase process, each with its endTime.
+   * Takes the process-definition key, not the phase code.
    */
   async getRipPhaseCompletedList(
     processDefinitionKey: string,
     tenantId: string
-  ): Promise<
-    {
-      id: string;
-      businessKey: string | null;
-      startTime: string;
-      endTime: string;
-      projectNumber: string;
-      projectName: string;
-      edocsWorkspaceId: string;
-      leadRole: string;
-    }[]
-  > {
-    const instancesRes = await this.client.post('/history/process-instance', {
-      processDefinitionKey,
-      finished: true,
-      variables: [{ name: 'municipality', operator: 'eq', value: tenantId }],
-      sorting: [{ sortBy: 'endTime', sortOrder: 'desc' }],
-    });
-
-    const instances: Array<{
-      id: string;
-      businessKey: string | null;
-      startTime: string;
-      endTime: string;
-    }> = instancesRes.data;
-    if (instances.length === 0) return [];
-
-    const ids = instances.map((i) => i.id).join(',');
-    const varsRes = await this.getHistoryVariables({ processInstanceIdIn: ids });
-
-    const varMap: Record<string, Record<string, string>> = {};
-    for (const v of varsRes.data as { processInstanceId: string; name: string; value: unknown }[]) {
-      if (!['projectNumber', 'projectName', 'edocsWorkspaceId', 'leadRole'].includes(v.name))
-        continue;
-      if (!varMap[v.processInstanceId]) varMap[v.processInstanceId] = {};
-      varMap[v.processInstanceId][v.name] = String(v.value ?? '');
-    }
-
-    return instances.map((i) => ({
-      id: i.id,
-      businessKey: i.businessKey ?? null,
-      startTime: i.startTime,
-      endTime: i.endTime,
-      // Empty, not a placeholder: naming a nameless project is the UI's job,
-      // and an R2.1 instance has no name until its intake form is submitted.
-      projectNumber: varMap[i.id]?.projectNumber ?? '',
-      projectName: varMap[i.id]?.projectName ?? '',
-      edocsWorkspaceId: varMap[i.id]?.edocsWorkspaceId ?? '—',
-      // As on the active list: a finished phase waiting for its successor
-      // still sits on the portfolio, filtered by this role.
-      leadRole: varMap[i.id]?.leadRole ?? '',
+  ): Promise<(Omit<RipPhaseRow, 'processDefinitionKey'> & { endTime: string })[]> {
+    const rows = await this.getRipPhaseLists([processDefinitionKey], tenantId, 'completed');
+    return rows.map(({ processDefinitionKey: _key, ...row }) => ({
+      ...row,
+      endTime: row.endTime ?? '',
     }));
   }
 

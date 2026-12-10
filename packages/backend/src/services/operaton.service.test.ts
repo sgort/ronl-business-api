@@ -522,28 +522,140 @@ describe('startProcess', () => {
   });
 });
 
-describe('getRipPhaseActiveList / getRipPhaseCompletedList', () => {
-  // A key the catalogue does not carry, on purpose: if either method ever
-  // reverts to a hardcoded RipR21Process these assertions fail, which the
-  // old R2.1-keyed versions of these tests could not detect.
-  const KEY = 'RipSomeOtherPhaseProcess';
+describe('getRipPhaseLists', () => {
+  // Keys the catalogue does not carry, on purpose: nothing may fall back to a
+  // hardcoded RipR21Process.
+  const KEYS = ['RipSomeOtherPhaseProcess', 'RipYetAnotherPhaseProcess'];
+  const NAMES = ['projectNumber', 'projectName', 'edocsWorkspaceId', 'leadRole'];
 
-  it('getRipPhaseActiveList filters by the key it is given', async () => {
-    mockClient.post.mockResolvedValue({ data: [] });
-    await svc.getRipPhaseActiveList(KEY, 'flevoland');
-    expect(mockClient.post).toHaveBeenCalledWith(
-      '/history/process-instance',
-      expect.objectContaining({ processDefinitionKey: KEY, unfinished: true })
-    );
+  it('asks Operaton once for every phase, then once for the four variables the rows show', async () => {
+    mockClient.post
+      .mockResolvedValueOnce({
+        data: [
+          { id: 'i1', businessKey: 'bk1', startTime: 't1', processDefinitionKey: KEYS[0] },
+          { id: 'i2', businessKey: null, startTime: 't2', processDefinitionKey: KEYS[1] },
+        ],
+      })
+      .mockResolvedValueOnce({
+        data: [
+          { processInstanceId: 'i1', name: 'projectNumber', value: '23201' },
+          { processInstanceId: 'i1', name: 'projectName', value: 'Vogelweg' },
+          { processInstanceId: 'i1', name: 'edocsWorkspaceId', value: '3349682' },
+          { processInstanceId: 'i1', name: 'leadRole', value: 'rip-projectleider' },
+        ],
+      });
+
+    const rows = await svc.getRipPhaseLists(KEYS, 'flevoland', 'active');
+
+    expect(mockClient.post).toHaveBeenCalledTimes(2);
+    expect(mockClient.post).toHaveBeenNthCalledWith(1, '/history/process-instance', {
+      processDefinitionKeyIn: KEYS,
+      unfinished: true,
+      variables: [{ name: 'municipality', operator: 'eq', value: 'flevoland' }],
+      sorting: [{ sortBy: 'startTime', sortOrder: 'desc' }],
+    });
+    expect(mockClient.post).toHaveBeenNthCalledWith(2, '/history/variable-instance', {
+      processInstanceIdIn: ['i1', 'i2'],
+      variableNameIn: NAMES,
+    });
+    expect(rows).toEqual([
+      {
+        id: 'i1',
+        businessKey: 'bk1',
+        startTime: 't1',
+        processDefinitionKey: KEYS[0],
+        projectNumber: '23201',
+        projectName: 'Vogelweg',
+        edocsWorkspaceId: '3349682',
+        leadRole: 'rip-projectleider',
+      },
+      {
+        id: 'i2',
+        businessKey: null,
+        startTime: 't2',
+        processDefinitionKey: KEYS[1],
+        projectNumber: '',
+        projectName: '',
+        edocsWorkspaceId: '—',
+        leadRole: '',
+      },
+    ]);
   });
 
-  it('getRipPhaseCompletedList filters by the key it is given', async () => {
-    mockClient.post.mockResolvedValue({ data: [] });
-    await svc.getRipPhaseCompletedList(KEY, 'flevoland');
-    expect(mockClient.post).toHaveBeenCalledWith(
+  it('lists finished instances newest first, with their endTime', async () => {
+    mockClient.post
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: 'c1',
+            businessKey: 'bk',
+            startTime: 's',
+            endTime: 'e',
+            processDefinitionKey: KEYS[0],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        data: [{ processInstanceId: 'c1', name: 'projectNumber', value: null }],
+      });
+
+    const rows = await svc.getRipPhaseLists(KEYS, 'flevoland', 'completed');
+
+    expect(mockClient.post).toHaveBeenNthCalledWith(
+      1,
       '/history/process-instance',
-      expect.objectContaining({ processDefinitionKey: KEY, finished: true })
+      expect.objectContaining({
+        processDefinitionKeyIn: KEYS,
+        finished: true,
+        sorting: [{ sortBy: 'endTime', sortOrder: 'desc' }],
+      })
     );
+    expect(rows[0]).toMatchObject({ id: 'c1', endTime: 'e', projectNumber: '' });
+  });
+
+  it('asks for no variables when no instance matched, and asks nothing for no keys', async () => {
+    mockClient.post.mockResolvedValueOnce({ data: [] });
+    expect(await svc.getRipPhaseLists(KEYS, 'flevoland', 'active')).toEqual([]);
+    expect(mockClient.post).toHaveBeenCalledTimes(1);
+
+    mockClient.post.mockClear();
+    expect(await svc.getRipPhaseLists([], 'flevoland', 'active')).toEqual([]);
+    expect(mockClient.post).not.toHaveBeenCalled();
+  });
+});
+
+describe('getRipPhaseActiveList / getRipPhaseCompletedList', () => {
+  const KEY = 'RipSomeOtherPhaseProcess';
+  const instance = {
+    id: 'i1',
+    businessKey: 'bk',
+    startTime: 's',
+    endTime: 'e',
+    processDefinitionKey: KEY,
+  };
+
+  it('getRipPhaseActiveList asks for the one key it is given, and leaves the key off its rows', async () => {
+    mockClient.post.mockResolvedValueOnce({ data: [instance] }).mockResolvedValueOnce({ data: [] });
+    const rows = await svc.getRipPhaseActiveList(KEY, 'flevoland');
+    expect(mockClient.post).toHaveBeenNthCalledWith(
+      1,
+      '/history/process-instance',
+      expect.objectContaining({ processDefinitionKeyIn: [KEY], unfinished: true })
+    );
+    expect(rows[0]).not.toHaveProperty('processDefinitionKey');
+    expect(rows[0]).not.toHaveProperty('endTime');
+  });
+
+  it('getRipPhaseCompletedList asks for the one key it is given', async () => {
+    mockClient.post.mockResolvedValueOnce({ data: [instance] }).mockResolvedValueOnce({ data: [] });
+    const rows = await svc.getRipPhaseCompletedList(KEY, 'flevoland');
+    expect(mockClient.post).toHaveBeenNthCalledWith(
+      1,
+      '/history/process-instance',
+      expect.objectContaining({ processDefinitionKeyIn: [KEY], finished: true })
+    );
+    expect(rows[0]).toMatchObject({ id: 'i1', endTime: 'e' });
+    expect(rows[0]).not.toHaveProperty('processDefinitionKey');
   });
 });
 
@@ -2083,10 +2195,10 @@ describe('document bundles', () => {
 
 describe('archive list builders', () => {
   it('getRipPhaseActiveList maps project variables with fallbacks', async () => {
-    mockClient.post.mockResolvedValue({
+    mockClient.post.mockResolvedValueOnce({
       data: [{ id: 'i1', businessKey: 'flevoland-123', startTime: 's' }],
     });
-    mockClient.get.mockResolvedValue({
+    mockClient.post.mockResolvedValueOnce({
       data: [
         { processInstanceId: 'i1', name: 'projectNumber', value: 'P1' },
         { processInstanceId: 'i1', name: 'projectName', value: 'Road' },
@@ -2105,25 +2217,25 @@ describe('archive list builders', () => {
     });
     expect(mockClient.post).toHaveBeenCalledWith(
       '/history/process-instance',
-      expect.objectContaining({ processDefinitionKey: 'RipR21Process', unfinished: true })
+      expect.objectContaining({ processDefinitionKeyIn: ['RipR21Process'], unfinished: true })
     );
   });
 
   it('getRipPhaseActiveList returns empty strings, not a placeholder, for a project not yet named', async () => {
-    mockClient.post.mockResolvedValue({
+    mockClient.post.mockResolvedValueOnce({
       data: [{ id: 'i1', businessKey: 'flevoland-123', startTime: 's' }],
     });
-    mockClient.get.mockResolvedValue({ data: [] });
+    mockClient.post.mockResolvedValueOnce({ data: [] });
 
     const res = await svc.getRipPhaseActiveList('RipR21Process', 'flevoland');
     expect(res[0]).toMatchObject({ id: 'i1', projectNumber: '', projectName: '' });
   });
 
   it('getRipPhaseCompletedList maps completed instances', async () => {
-    mockClient.post.mockResolvedValue({
+    mockClient.post.mockResolvedValueOnce({
       data: [{ id: 'i1', businessKey: 'flevoland-123', startTime: 's', endTime: 'e' }],
     });
-    mockClient.get.mockResolvedValue({
+    mockClient.post.mockResolvedValueOnce({
       data: [{ processInstanceId: 'i1', name: 'projectNumber', value: 'P1' }],
     });
 
@@ -2146,13 +2258,13 @@ describe('archive list builders', () => {
   it('getRipPhaseCompletedList carries the lead role, empty when the instance has none', async () => {
     // A finished phase whose successor has not started still shows on the
     // portfolio, and its role filter reads leadRole just as a running one does.
-    mockClient.post.mockResolvedValue({
+    mockClient.post.mockResolvedValueOnce({
       data: [
         { id: 'i1', businessKey: 'k1', startTime: 's', endTime: 'e' },
         { id: 'i2', businessKey: 'k2', startTime: 's', endTime: 'e' },
       ],
     });
-    mockClient.get.mockResolvedValue({
+    mockClient.post.mockResolvedValueOnce({
       data: [{ processInstanceId: 'i1', name: 'leadRole', value: 'ontwerper' }],
     });
 
@@ -2164,12 +2276,15 @@ describe('archive list builders', () => {
     // Operaton omits businessKey rather than sending null when an instance
     // was started without one. The readiness filter treats null as "no key,
     // keep the candidate", so it must not arrive as undefined.
-    mockClient.post.mockResolvedValue({ data: [{ id: 'i1', startTime: 's', endTime: 'e' }] });
-    mockClient.get.mockResolvedValue({ data: [] });
+    mockClient.post.mockResolvedValueOnce({ data: [{ id: 'i1', startTime: 's', endTime: 'e' }] });
+    mockClient.post.mockResolvedValueOnce({ data: [] });
 
     const active = await svc.getRipPhaseActiveList('RipR21Process', 'flevoland');
     expect(active[0].businessKey).toBeNull();
 
+    mockClient.post
+      .mockResolvedValueOnce({ data: [{ id: 'i1', startTime: 's', endTime: 'e' }] })
+      .mockResolvedValueOnce({ data: [] });
     const completed = await svc.getRipPhaseCompletedList('RipR21Process', 'flevoland');
     expect(completed[0].businessKey).toBeNull();
   });
