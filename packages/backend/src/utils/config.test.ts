@@ -74,6 +74,7 @@ const ALL_OVERRIDES: Record<string, string> = {
   LOG_FILE_PATH: '/var/log/ronl',
   LOG_FILE_MAX_SIZE: '50m',
   LOG_FILE_MAX_FILES: '14',
+  SLOW_LOG_MS: '1500',
   AUDIT_LOG_ENABLED: 'false',
   AUDIT_LOG_INCLUDE_IP: 'false',
   AUDIT_LOG_RETENTION_DAYS: '30',
@@ -206,6 +207,7 @@ describe('config defaults (empty environment)', () => {
       filePath: './logs',
       fileMaxSize: '10m',
       fileMaxFiles: 7,
+      slowMs: 500,
     });
     expect(config.audit).toEqual({ enabled: true, includeIp: true, retentionDays: 2555 });
     expect(config.security).toEqual({
@@ -350,6 +352,7 @@ describe('config overrides (every variable set)', () => {
       filePath: '/var/log/ronl',
       fileMaxSize: '50m',
       fileMaxFiles: 14,
+      slowMs: 1500,
     });
     expect(config.audit).toEqual({ enabled: false, includeIp: false, retentionDays: 30 });
     expect(config.security).toEqual({

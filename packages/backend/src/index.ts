@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { rateLimitKey } from '@utils/client-ip';
 import { config } from '@utils/config';
 import logger, { createLogger } from '@utils/logger';
+import { requestTimingMiddleware } from '@utils/request-timing';
 import { corsOriginCallback } from '@utils/cors-origin';
 import { createRootRouter } from '@routes/root.routes';
 import { advertisedEndpoints, routeRegistry } from '@routes/registry';
@@ -128,6 +129,15 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   jsonParser(req, res, next);
 });
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+// Request timing: a request slower than SLOW_LOG_MS is logged with how much of
+// it went to Operaton (utils/request-timing.ts).
+app.use(
+  requestTimingMiddleware({
+    thresholdMs: config.logging.slowMs,
+    log: (message, meta) => logger.info(message, meta),
+  })
+);
 
 // Request logging
 app.use((req: Request, res: Response, next) => {
