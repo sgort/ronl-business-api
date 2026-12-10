@@ -1,6 +1,7 @@
 import axios, { AxiosInstance } from 'axios';
 import { config } from '@utils/config';
 import { createLogger } from '@utils/logger';
+import { recordOperatonCall } from '@utils/request-timing';
 import { AmbiguousDeploymentError, getErrorMessage } from '@utils/errors';
 import {
   OperatonVariable,
@@ -159,8 +160,28 @@ export class OperatonService {
         }),
     });
 
+    // Each call is timed: the request-timing middleware sums them per incoming
+    // request, and a slow one is logged on its own (SLOW_LOG_MS).
+    const slowMs = config.logging?.slowMs ?? 500;
+    const timed = (cfg: unknown, status: number | undefined): void => {
+      const c = cfg as { method?: string; url?: string; operatonStartedAt?: number } | undefined;
+      if (typeof c?.operatonStartedAt !== 'number') return;
+      const endedAt = Date.now();
+      recordOperatonCall(c.operatonStartedAt, endedAt);
+      const ms = endedAt - c.operatonStartedAt;
+      if (ms >= slowMs) {
+        logger.info('Slow Operaton call', {
+          method: c.method?.toUpperCase(),
+          url: c.url,
+          status,
+          ms,
+        });
+      }
+    };
+
     // Request interceptor for logging
     this.client.interceptors.request.use((config) => {
+      (config as { operatonStartedAt?: number }).operatonStartedAt = Date.now();
       logger.debug('Operaton request', {
         method: config.method,
         url: config.url,
@@ -172,6 +193,7 @@ export class OperatonService {
     // Response interceptor for logging
     this.client.interceptors.response.use(
       (response) => {
+        timed(response.config, response.status);
         logger.debug('Operaton response', {
           status: response.status,
           data: response.data,
@@ -179,6 +201,7 @@ export class OperatonService {
         return response;
       },
       (error) => {
+        timed(error?.config, error?.response?.status);
         logger.error('Operaton error', {
           message: error.message,
           response: error.response?.data,

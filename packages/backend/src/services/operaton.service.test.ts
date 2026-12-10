@@ -33,6 +33,10 @@ jest.mock('@utils/config', () => ({
 }));
 const mockLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
 jest.mock('@utils/logger', () => ({ createLogger: () => mockLogger }));
+const mockRecordOperatonCall = jest.fn();
+jest.mock('@utils/request-timing', () => ({
+  recordOperatonCall: (...args: unknown[]) => mockRecordOperatonCall(...args),
+}));
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -44,6 +48,59 @@ let svc: OperatonService;
 beforeEach(() => {
   jest.clearAllMocks();
   svc = new OperatonService();
+});
+
+describe('timing of each Operaton call', () => {
+  type Cfg = { method?: string; url?: string; operatonStartedAt?: number };
+  const interceptors = () => {
+    const req = mockClient.interceptors.request.use.mock.calls.at(-1)![0] as (c: Cfg) => Cfg;
+    const [ok, fail] = mockClient.interceptors.response.use.mock.calls.at(-1)! as [
+      (r: { status: number; config: Cfg }) => unknown,
+      (e: unknown) => unknown,
+    ];
+    return { req, ok, fail };
+  };
+  afterEach(() => jest.restoreAllMocks());
+
+  it('reports each call to the request timing, and logs a slow one', () => {
+    const { req, ok } = interceptors();
+    jest.spyOn(Date, 'now').mockReturnValueOnce(1000).mockReturnValueOnce(1750);
+    const cfg = req({ method: 'get', url: '/history/process-instance/count' });
+    ok({ status: 200, config: cfg });
+
+    expect(mockRecordOperatonCall).toHaveBeenCalledWith(1000, 1750);
+    expect(mockLogger.info).toHaveBeenCalledWith('Slow Operaton call', {
+      method: 'GET',
+      url: '/history/process-instance/count',
+      status: 200,
+      ms: 750,
+    });
+  });
+
+  it('does not log a fast call', () => {
+    const { req, ok } = interceptors();
+    jest.spyOn(Date, 'now').mockReturnValueOnce(1000).mockReturnValueOnce(1040);
+    ok({ status: 200, config: req({ method: 'get', url: '/version' }) });
+    expect(mockRecordOperatonCall).toHaveBeenCalledWith(1000, 1040);
+    expect(mockLogger.info).not.toHaveBeenCalledWith('Slow Operaton call', expect.anything());
+  });
+
+  it('times a failed call too, with its status or none', () => {
+    const { req, fail } = interceptors();
+    jest.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValueOnce(900);
+    const cfg = req({ method: 'post', url: '/process-instance' });
+    // The interceptor rethrows synchronously; axios turns that into the rejection.
+    expect(() => fail({ message: 'boom', config: cfg, response: { status: 500 } })).toThrow();
+    expect(mockRecordOperatonCall).toHaveBeenCalledWith(0, 900);
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      'Slow Operaton call',
+      expect.objectContaining({ method: 'POST', status: 500, ms: 900 })
+    );
+    // An error raised before the request was sent carries no start time: nothing to time.
+    mockRecordOperatonCall.mockClear();
+    expect(() => fail({ message: 'no config' })).toThrow();
+    expect(mockRecordOperatonCall).not.toHaveBeenCalled();
+  });
 });
 
 describe('caller values cannot walk to another engine endpoint (#415)', () => {

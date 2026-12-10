@@ -114,6 +114,8 @@ interface Config {
     filePath: string;
     fileMaxSize: string;
     fileMaxFiles: number;
+    /** A request or Operaton call that takes at least this long is logged (SLOW_LOG_MS). */
+    slowMs: number;
   };
   audit: {
     enabled: boolean;
@@ -330,6 +332,7 @@ export const config: Config = {
     filePath: process.env.LOG_FILE_PATH || './logs',
     fileMaxSize: process.env.LOG_FILE_MAX_SIZE || '10m',
     fileMaxFiles: parseEnvInt(process.env.LOG_FILE_MAX_FILES, 7),
+    slowMs: parseEnvInt(process.env.SLOW_LOG_MS, 500),
   },
 
   audit: {
